@@ -1,9 +1,10 @@
 """Synthetic checks: they catch broken code, they say nothing about real papyrus. Real measurements are in ../bench.
 Run: python -m unittest discover -s tests   (or pytest)"""
-import json, os, sys, tempfile, unittest
+import http.server, json, os, sys, tempfile, threading, unittest
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ["no_proxy"] = os.environ["NO_PROXY"] = "127.0.0.1"          # the test server is local
 import kernel, snap, vcio
 
 
@@ -87,6 +88,28 @@ class Snap(unittest.TestCase):
         self.assertTrue((a[0] == b[0]).all())
         self.assertLess(np.abs(a[1] - b[1]).max(), 1e-2)
         self.assertLess(np.abs(sa - sb).max(), 1e-2)
+
+    def test_download_cut_short_is_retried(self):
+        body, seen = b"x" * 1000, []
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append(1)
+                self.send_response(200)
+                self.send_header("Content-Length", "1000")
+                self.end_headers()
+                self.wfile.write(body[:100] if len(seen) == 1 else body)
+
+            def log_message(self, *a):
+                pass
+        s = http.server.HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+        try:
+            self.assertEqual(vcio._http(f"http://127.0.0.1:{s.server_port}/c"), body)
+        finally:
+            s.shutdown()
+            s.server_close()
+        self.assertEqual(len(seen), 2)
 
     def test_command_line(self):
         V, face = scroll()

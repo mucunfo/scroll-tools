@@ -4,7 +4,7 @@ Only what the tool needs: Zarr v2 arrays, uint8/uint16, any numcodecs codec, chu
 A missing chunk is masked air and reads as the fill value, as the Zarr v2 spec says.
 """
 from __future__ import annotations
-import collections, concurrent.futures as cf, json, os, re, threading, time, urllib.error, urllib.parse, urllib.request
+import collections, concurrent.futures as cf, http.client, json, os, re, threading, time, urllib.error, urllib.parse, urllib.request
 import numpy as np
 
 UA = {"User-Agent": "sheet-snap"}
@@ -22,7 +22,7 @@ def _http(url, tries=5):
             err = e
             if e.code in (401, 403):
                 break
-        except OSError as e:
+        except (OSError, http.client.HTTPException) as e:      # the second one: a body cut short
             err = e
         time.sleep(0.5 * 2**i)
     raise OSError(f"{url}: {err}")

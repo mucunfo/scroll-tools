@@ -1,5 +1,5 @@
 {
- "about": "512-voxel cubes. corner = zyx in voxels of the level that is read. A, B, C come from earlier work; the others were drawn at random (numbered as drawn, d = tuning, t = test) before any parameter was set.",
+ "about": "512-voxel cubes. corner = zyx in voxels of the level that is read. A, B, C come from earlier work; the others were drawn at random where there is published data (d = tuning, t = test) before any parameter was set, except t0172_*, drawn during tuning and not opened before the parameters were frozen.",
  "volumes": {
   "PHerc0139": {
    "volume": "20250728140407",
