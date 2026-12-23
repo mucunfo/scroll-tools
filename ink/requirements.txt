@@ -1,0 +1,8 @@
+numpy>=2.0
+scipy>=1.11
+openvino>=2025.0
+tifffile>=2024.1
+imagecodecs>=2024.1
+numcodecs>=0.13
+pillow>=10.1
+urllib3>=2.0
