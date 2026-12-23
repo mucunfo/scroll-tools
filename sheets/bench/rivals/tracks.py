@@ -12,7 +12,7 @@ from common import *
 import cost
 
 a = argparse.ArgumentParser(); a.add_argument('block'); a.add_argument('out'); a.add_argument('--villa', required=True); a.add_argument('--python', default=sys.executable); a.add_argument('--seeds', type=int, default=400); a.add_argument('--batch', type=int, default=100)
-a.add_argument('--top', type=float, default=60); a.add_argument('--erode', type=float, default=40); a.add_argument('--down', type=int, default=4); a.add_argument('--stride-v', type=int, default=64); a.add_argument('--stride-h', type=int, default=16); a.add_argument('--tracks'); a.add_argument('--grow', nargs='*', default=[])
+a.add_argument('--top', type=float, default=60); a.add_argument('--erode', type=float, default=40); a.add_argument('--down', type=int, default=4); a.add_argument('--stride-v', type=int, default=64); a.add_argument('--stride-h', type=int, default=16); a.add_argument('--tracks'); a.add_argument('--grow', default='', help='more options for grow_track_graph, separated by commas: --grow=--coarse-mask-mode,support')
 a.add_argument('--workers', type=int, default=2); a.add_argument('--budget', type=float, default=1e9, help='stop starting batches after this many processor seconds'); a.add_argument('--wall', type=float, default=1e9, help='stop starting batches after this many seconds; run again to go on'); a.add_argument('--reach', type=float, default=6, help='0: seeds are drawn blindly, as --random-count does')
 a = a.parse_args(); os.makedirs(a.out + '/log', exist_ok=True); log = a.out + '/cost.json'; pred = f'{WORK}/input/{a.block}/pred.zarr/0'; n = block(a.block)['n']; T = a.tracks or a.out; db = f'{T}/tracks.dbm'
 env = {**os.environ, 'OMP_NUM_THREADS': '2', 'NUMBA_NUM_THREADS': '2'}
@@ -48,7 +48,7 @@ while done * a.batch < a.seeds and cost.total(log)['cpu_s'] < a.budget:
     f = f'{a.out}/log/grow{done:03d}.log'; before = set(os.listdir(f'{a.out}/tifxyz')); k = np.flatnonzero(free)[:a.batch]; free[k] = False; rows = [int(r) for r in order[k]]
     if not rows: why = 'no seeds left'; break
     # an explicit list: with --random-count the tool goes on until that many patches pass, which could walk through every track
-    cost.run(log, f'grow{done:03d}', [a.python, f'{a.villa}/grow_track_graph.py', db + '.vctracks', db + '.crossings.npz', f'{a.out}/tifxyz', '--seeds', *map(str, rows), '--min-valid-vertices', '1', '--min-size', '0.02', '--border-erode-vx', str(a.erode), '--workers', str(a.workers), *a.grow], env=env, stdout=open(f, 'w'), stderr=subprocess.STDOUT)
+    cost.run(log, f'grow{done:03d}', [a.python, f'{a.villa}/grow_track_graph.py', db + '.vctracks', db + '.crossings.npz', f'{a.out}/tifxyz', '--seeds', *map(str, rows), '--min-valid-vertices', '1', '--min-size', '0.02', '--border-erode-vx', str(a.erode), '--workers', str(a.workers), *filter(None, a.grow.split(','))], env=env, stdout=open(f, 'w'), stderr=subprocess.STDOUT)
     new = sorted(set(os.listdir(f'{a.out}/tifxyz')) - before); json.dump(dict(seeds=rows, patches=new), open(f'{a.out}/log/batch{done:03d}.json', 'w')); done += 1
     if a.reach: reach(new)
     print(a.block, 'seeds', done * a.batch, 'patches', len(new), 'tracks still free %.3f' % free.mean(), {k: round(v, 1) for k, v in cost.total(log).items()}, flush=True)

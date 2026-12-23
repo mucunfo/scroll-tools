@@ -91,4 +91,6 @@ The headline is the plain mean over all measured blocks, each block with the sam
 
 ## 8. Changes after the freeze
 
-None.
+Nothing in sections 1 to 6 changed: blocks, reference, thresholds and formulas are those of commit `96f67c9`. Additions:
+
+- **Extra blocks for ATLAS-30K** (`role: atlas`, `draw_atlas.py`, seed 20261224). The data set covers chosen windows of each scroll. Five of the nine measured blocks hold no ATLAS-30K patch and two hold almost none on the reference, so the main table says nothing about its quality. One block per scroll was drawn by the same rules among those with 5 cm² or more of ATLAS-30K. They are reported apart and do not enter the means.

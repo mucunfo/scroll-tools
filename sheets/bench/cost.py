@@ -26,7 +26,7 @@ def run(log, step, cmd, **kw):
 
 
 def total(log, upto=None):
-    L = json.load(open(log)); L = L if upto is None else L[:upto]; return dict(cpu_s=sum(s['cpu_s'] for s in L), wall_s=sum(s['wall_s'] for s in L), rss_gb=max(s['rss_gb'] for s in L))
+    L = json.load(open(log)); L = L if upto is None else L[:upto]; return dict(cpu_s=sum(s['cpu_s'] for s in L), wall_s=sum(s['wall_s'] for s in L), rss_gb=max([s['rss_gb'] for s in L], default=0))
 
 
 if __name__ == '__main__': i = sys.argv.index('--'); sys.exit(run(sys.argv[1], sys.argv[2], sys.argv[i + 1:]))

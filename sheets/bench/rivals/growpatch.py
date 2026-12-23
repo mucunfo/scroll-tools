@@ -13,11 +13,12 @@ import cost
 
 a = argparse.ArgumentParser(); a.add_argument('block'); a.add_argument('out'); a.add_argument('--bin', required=True); a.add_argument('--gen-normalgrids'); a.add_argument('--params', default='{}'); a.add_argument('--budget', type=float, default=1200); a.add_argument('--jobs', type=int, default=2); a.add_argument('--round', type=int, default=20); a.add_argument('--grids'); a.add_argument('--reach', type=float, default=6); a.add_argument('--wall', type=float, default=1e9, help='stop starting rounds after this many seconds; run again to go on')
 a = a.parse_args(); os.makedirs(a.out + '/log', exist_ok=True); log = a.out + '/cost.json'; pred = f'{WORK}/input/{a.block}/pred.zarr'; n = block(a.block)['n']; G = (a.grids or a.out) + '/normal_grids'; Glog = (a.grids or a.out) + '/cost_grids.json'
-if not os.path.isfile(G + '/metadata.json') or not os.path.isfile(Glog):
+P0 = json.loads(a.params); grids = P0.get('normal_grid_path', 1) is not None         # "normal_grid_path": null grows without them, and then their cost does not count
+if grids and (not os.path.isfile(G + '/metadata.json') or not os.path.isfile(Glog)):
     env = {**os.environ, 'OMP_NUM_THREADS': '2'}
     if cost.run(Glog, 'normal grids', [a.gen_normalgrids or a.bin + '/vc_gen_normalgrids', '-i', pred, '-o', G, '--preview-every', '0'], env=env, stdout=open(a.out + '/log/grids.log', 'w'), stderr=subprocess.STDOUT): sys.exit('normal grids failed, see ' + a.out + '/log/grids.log')
-if not os.path.isfile(log): json.dump(json.load(open(Glog))[-1:], open(log, 'w'))
-par = {'mode': 'seed', 'generations': 30, 'step_size': 20, 'min_area_cm': 0.02, 'thread_limit': 1, 'cache_size': 600000000, 'normal_grid_path': os.path.abspath(G), 'voxelsize': SCROLLS[block(a.block)['scroll']]['um'], **json.loads(a.params)}
+if not os.path.isfile(log): json.dump(json.load(open(Glog))[-1:] if grids else [], open(log, 'w'))
+par = {'mode': 'seed', 'generations': 30, 'step_size': 20, 'min_area_cm': 0.02, 'thread_limit': 1, 'cache_size': 600000000, 'normal_grid_path': os.path.abspath(G), 'voxelsize': SCROLLS[block(a.block)['scroll']]['um'], **P0}
 if par.get('normal_grid_path') is None: del par['normal_grid_path']
 json.dump(par, open(a.out + '/params.json', 'w'), indent=1); vox = np.argwhere(load(a.block, n)[::2, ::2, ::2]).astype(np.int16) * 2; g = np.random.default_rng(0); vox = vox[g.permutation(len(vox))[:400000]]; free = np.ones(len(vox), bool); m = ((vox >= 40) & (vox < n - 40)).all(1); vox, free = vox[m], free[m]
 os.makedirs(a.out + '/tifxyz', exist_ok=True)

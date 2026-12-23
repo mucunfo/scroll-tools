@@ -166,6 +166,69 @@
     4096
    ],
    "n": 1024
+  },
+  {
+   "id": "A0139",
+   "scroll": "PHerc0139",
+   "role": "atlas",
+   "o": [
+    1536,
+    1536,
+    3072
+   ],
+   "n": 1024
+  },
+  {
+   "id": "AP4",
+   "scroll": "PHercParis4",
+   "role": "atlas",
+   "o": [
+    5632,
+    1024,
+    3072
+   ],
+   "n": 1024
+  },
+  {
+   "id": "A0814",
+   "scroll": "PHerc0814",
+   "role": "atlas",
+   "o": [
+    3584,
+    4096,
+    2560
+   ],
+   "n": 1024
+  },
+  {
+   "id": "A1447",
+   "scroll": "PHerc1447",
+   "role": "atlas",
+   "o": [
+    12288,
+    2560,
+    3072
+   ],
+   "n": 1024
   }
+ ],
+ "log_atlas": [
+  "PHerc0139: 6 candidates with ATLAS-30K",
+  "A0139 (1536, 1536, 3072) published 13.7 trusted 10.9 cm2 layers 21 -> taken",
+  "PHercParis4: 41 candidates with ATLAS-30K",
+  "AP4 (5632, 1024, 3072) published 4.6 trusted 4.4 cm2 layers 7 -> taken",
+  "PHerc0814: 9 candidates with ATLAS-30K",
+  "A0814 (3584, 4096, 2560) published 5.0 trusted 4.1 cm2 layers 7 -> taken",
+  "PHerc1447: 25 candidates with ATLAS-30K",
+  "A1447 (11264, 2560, 3584) published 3.5 trusted 2.5 cm2 layers 3 -> refused",
+  "A1447 (12288, 2048, 2560) published 3.8 trusted 2.3 cm2 layers 3 -> refused",
+  "A1447 (12288, 2560, 2560) published 3.8 trusted 2.3 cm2 layers 3 -> refused",
+  "A1447 (11264, 2560, 3072) published 3.3 trusted 2.5 cm2 layers 3 -> refused",
+  "A1447 (12288, 2048, 3584) published 4.0 trusted 2.2 cm2 layers 3 -> refused",
+  "A1447 (11776, 2048, 4096) published 2.8 trusted 1.7 cm2 layers 3 -> refused",
+  "A1447 (12288, 2048, 4608) published 2.7 trusted 1.6 cm2 layers 3 -> refused",
+  "A1447 (11776, 2560, 3072) published 3.4 trusted 2.3 cm2 layers 3 -> refused",
+  "A1447 (11776, 2048, 3584) published 3.6 trusted 2.1 cm2 layers 3 -> refused",
+  "A1447 (12288, 2560, 3072) published 3.8 trusted 2.1 cm2 layers 4 -> taken"
  ]
 }
