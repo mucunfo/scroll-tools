@@ -1,0 +1,171 @@
+{
+ "seed": 20261223,
+ "note": "written by draw_blocks.py",
+ "log": [
+  "PHerc0139: 325 candidates",
+  "0139-1 (7680, 4096, 3072) published 19.3 trusted 10.4 cm2 layers 33 in air 0.10 contradicting 0.15 crowded 0.31 -> taken",
+  "0139-2 (6656, 4096, 4096) published 10.1 trusted 5.4 cm2 layers 18 in air 0.05 contradicting 0.18 crowded 0.39 -> taken",
+  "PHercParis4: 1286 candidates",
+  "P4-1 (12800, 3072, 4608) published 12.0 trusted 11.2 cm2 layers 32 in air 0.03 contradicting 0.01 crowded 0.01 -> taken",
+  "P4-2 (6144, 3584, 5632) published 1.9 trusted 1.8 cm2 layers 5 in air 0.03 contradicting 0.01 crowded 0.01 -> refused",
+  "P4-2 (15872, 4608, 5632) published 7.1 trusted 6.4 cm2 layers 19 in air 0.04 contradicting 0.01 crowded 0.02 -> taken",
+  "PHerc0814: 243 candidates",
+  "0814-1 (3072, 3584, 1024) published 11.8 trusted 7.2 cm2 layers 14 in air 0.08 contradicting 0.04 crowded 0.03 -> taken",
+  "0814-t1 (1024, 2560, 2048) published 10.0 trusted 7.1 cm2 layers 22 in air 0.11 contradicting 0.01 crowded 0.01 -> taken",
+  "PHerc0500P2: 154 candidates",
+  "0500P2-1 (3584, 2048, 1024) published 21.3 trusted 12.6 cm2 layers 15 in air 0.05 contradicting 0.04 crowded 0.11 -> taken",
+  "0500P2-t1 (3072, 2048, 2048) published 14.7 trusted 9.5 cm2 layers 14 in air 0.05 contradicting 0.03 crowded 0.07 -> taken",
+  "PHerc0343P: 38 candidates",
+  "0343P-1 (2560, 1024, 512) published 3.3 trusted 2.3 cm2 layers 8 in air 0.14 contradicting 0.03 crowded 0.14 -> taken",
+  "PHercMANBp: 40 candidates",
+  "MANBp-1 (1024, 1536, 1536) published 4.8 trusted 3.5 cm2 layers 7 in air 0.07 contradicting 0.03 crowded 0.06 -> taken",
+  "PHerc1447: 116 candidates",
+  "1447-1 (11264, 3584, 3584) published 2.7 trusted 2.4 cm2 layers 3 in air 0.11 contradicting 0.00 crowded 0.02 -> refused",
+  "1447-1 (13312, 2560, 4096) published 2.7 trusted 2.3 cm2 layers 6 in air 0.06 contradicting 0.01 crowded 0.00 -> taken"
+ ],
+ "blocks": [
+  {
+   "id": "0139-1",
+   "scroll": "PHerc0139",
+   "role": "measure",
+   "o": [
+    7680,
+    4096,
+    3072
+   ],
+   "n": 1024
+  },
+  {
+   "id": "0139-2",
+   "scroll": "PHerc0139",
+   "role": "measure",
+   "o": [
+    6656,
+    4096,
+    4096
+   ],
+   "n": 1024
+  },
+  {
+   "id": "P4-1",
+   "scroll": "PHercParis4",
+   "role": "measure",
+   "o": [
+    12800,
+    3072,
+    4608
+   ],
+   "n": 1024
+  },
+  {
+   "id": "P4-2",
+   "scroll": "PHercParis4",
+   "role": "measure",
+   "o": [
+    15872,
+    4608,
+    5632
+   ],
+   "n": 1024
+  },
+  {
+   "id": "0814-1",
+   "scroll": "PHerc0814",
+   "role": "measure",
+   "o": [
+    3072,
+    3584,
+    1024
+   ],
+   "n": 1024
+  },
+  {
+   "id": "0814-t1",
+   "scroll": "PHerc0814",
+   "role": "tune",
+   "o": [
+    1024,
+    2560,
+    2048
+   ],
+   "n": 1024
+  },
+  {
+   "id": "0500P2-1",
+   "scroll": "PHerc0500P2",
+   "role": "measure",
+   "o": [
+    3584,
+    2048,
+    1024
+   ],
+   "n": 1024
+  },
+  {
+   "id": "0500P2-t1",
+   "scroll": "PHerc0500P2",
+   "role": "tune",
+   "o": [
+    3072,
+    2048,
+    2048
+   ],
+   "n": 1024
+  },
+  {
+   "id": "0343P-1",
+   "scroll": "PHerc0343P",
+   "role": "measure",
+   "o": [
+    2560,
+    1024,
+    512
+   ],
+   "n": 1024
+  },
+  {
+   "id": "MANBp-1",
+   "scroll": "PHercMANBp",
+   "role": "measure",
+   "o": [
+    1024,
+    1536,
+    1536
+   ],
+   "n": 1024
+  },
+  {
+   "id": "1447-1",
+   "scroll": "PHerc1447",
+   "role": "measure",
+   "o": [
+    13312,
+    2560,
+    4096
+   ],
+   "n": 1024
+  },
+  {
+   "id": "0139-t1",
+   "scroll": "PHerc0139",
+   "role": "tune",
+   "o": [
+    3584,
+    2048,
+    2560
+   ],
+   "n": 1024
+  },
+  {
+   "id": "P4-t1",
+   "scroll": "PHercParis4",
+   "role": "tune",
+   "o": [
+    14848,
+    4096,
+    4096
+   ],
+   "n": 1024
+  }
+ ]
+}
