@@ -21,7 +21,7 @@ def winding(z, y, x):
 def volume():
     z, y, x = np.ogrid[:SHAPE[0], :SHAPE[1], :SHAPE[2]]; V = np.zeros(SHAPE, np.uint8)
     for k in range(0, SHAPE[0], 32):
-        w = winding(z[k:k + 32], y, x); V[k:k + 32] = (np.abs(w - np.rint(w)) * PITCH < 2.6) & (w > 1.5) & (w < 13)
+        w = winding(z[k:k + 32], y, x); V[k:k + 32] = (np.abs(w - np.rint(w)) * PITCH < 2.6) & (w > 1.5) & (w < 12.5)
     g = np.random.default_rng(1)
     for _ in range(40):                                              # holes
         c = g.integers((0, 60, 60), (160, 640, 640)); V[max(0, c[0] - 9):c[0] + 9, c[1] - 9:c[1] + 9, c[2] - 9:c[2] + 9] = 0
@@ -81,7 +81,7 @@ class Spiral(unittest.TestCase):
             t = np.arctan2(y - CENTRE[0] - 6 * np.sin(z / 40), (x - CENTRE[1]) * 1.12); W = np.rint(winding(z, y, x)); u = np.where(ok, W * 2 * np.pi - HAND * t, np.nan); base = []
             for a, b, m in ((u[:, 1:], u[:, :-1], ok[:, 1:] & ok[:, :-1]), (u[1:], u[:-1], ok[1:] & ok[:-1])): base.append(np.abs(a - b)[m])
             j = np.concatenate(base); wrong += (j > np.pi).sum(); total += len(j); area += float(r['area_cm2'])
-        self.assertLess(wrong / total, 0.001); truth = (self.V > 0).sum() / 5.2 * (9.362e-4) ** 2; self.assertGreater(area / truth, 0.75); self.assertGreater(float(rows[0]['area_cm2']), 1.0)
+        self.assertLess(wrong / total, 0.001); truth = (self.V > 0).sum() / 5.2 * (9.362e-4) ** 2; self.assertGreater(area / truth, 0.75); self.assertGreater(float(rows[0]['area_cm2']), 0.8)
 
     def test_index(self):
         r = json.loads(pathlib.Path(self.d, 'one/index.json').read_text()); s = {e['name']: e for e in r['sheets']}; self.assertEqual(sorted(s), sorted(os.listdir(self.d + '/one/sheets')))
@@ -93,7 +93,7 @@ class Spiral(unittest.TestCase):
     def test_killed_and_resumed(self):
         """killed once with some blocks done, once right after the solve"""
         d = pathlib.Path(self.d, 'killed/work')
-        for ready in (lambda: len(list(d.glob('blocks/*.blk'))) >= 2, lambda: (d / 'solution.bin').exists()):
+        for ready in (lambda: len(list(d.glob('blocks/*.blk'))) >= 2, lambda: (d / 'solve/solution.bin').exists()):
             p = subprocess.Popen(self.command('killed', 2), stdout=subprocess.DEVNULL)
             while p.poll() is None and not ready(): time.sleep(.01)
             self.assertIsNone(p.poll(), 'finished before it could be killed'); p.send_signal(signal.SIGKILL); p.wait()

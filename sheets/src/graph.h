@@ -19,4 +19,5 @@ struct BlockSet {
     std::vector<std::string> file; std::vector<BlockHead> head; std::vector<u32> base; float pitch = 16;   // base[b]: scroll-wide number of the first atom of block b
     void open(const std::vector<std::string>& paths);
     void atoms(size_t b, std::vector<Atom>& a) const;
+    void surfels(size_t b, std::vector<SurfelQ>& q) const;
 };

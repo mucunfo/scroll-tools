@@ -116,16 +116,17 @@ void run_block(const u64* bits, const i32* tiles, const i32* origin, const Param
             for (size_t i = 0; i < k.size();) { size_t e = i; while (e < k.size() && k[e] == k[i]) e++; while (j < all.size() && all[j].k < k[i]) sum.push_back(all[j++]); if (j < all.size() && all[j].k == k[i]) { sum.push_back({k[i], all[j++].n + (u32)(e - i)}); } else sum.push_back({k[i], (u32)(e - i)}); i = e; }
             sum.insert(sum.end(), all.begin() + j, all.end()); all.swap(sum); k.clear();
         };
-        for (int z = 0; z < Z; z++) for (int y = 0; y < Y; y++) { for (int c = 0; c < V.wx; c++) {
-            size_t wi = V.word(z, y, c * 64); u32 f = V.rank[wi];
-            for (u64 w = bits[wi]; w; w &= w - 1) {
-                int x = c * 64 + __builtin_ctzll(w); u32 i = V.lab[f++];
-                for (int d = 0; d < 3; d++) {
-                    int zz = z + (d == 2), yy = y + (d == 1), xx = x + (d == 0); if (zz >= Z || yy >= Y || xx >= X) continue;
-                    int j = V.surfel(zz, yy, xx); if (j >= 0 && (u32)j != i) k.push_back((u64)min<u32>(i, j) << 32 | max<u32>(i, j));
+        auto touch = [&](u32 i, u32 j) { if (i != j) k.push_back((u64)min(i, j) << 32 | max(i, j)); };
+        for (int z = 0; z < Z; z++) for (int y = 0; y < Y; y++) {
+            for (int c = 0; c < V.wx; c++) {
+                const size_t wi = V.word(z, y, c * 64); const u64 w = bits[wi]; if (!w) continue; const u32 f = V.rank[wi]; const u32* L = V.lab.data();
+                for (u64 m = w & (w >> 1 | (c + 1 < V.wx ? bits[wi + 1] << 63 : 0)); m; m &= m - 1) { u32 i = f + __builtin_popcountll(w & ((m & -m) - 1)); touch(L[i], L[i + 1]); }   // x + 1 is the next voxel in the list
+                for (size_t up : {y + 1 < Y ? wi + V.wx : wi, z + 1 < Z ? wi + (size_t)Y * V.wx : wi}) {
+                    if (up == wi) continue; const u64 v = bits[up]; const u32 g = V.rank[up]; for (u64 m = w & v; m; m &= m - 1) { u64 q = (m & -m) - 1; touch(L[f + __builtin_popcountll(w & q)], L[g + __builtin_popcountll(v & q)]); }
                 }
             }
-        } if (k.size() > (4u << 20)) fold(); }
+            if (k.size() > (4u << 20)) fold();
+        }
         fold(); vector<Touch>().swap(sum); vector<u64>().swap(k);
         for (auto& t : all) {
             u32 a = t.k >> 32, b = (u32)t.k; float c = t.n;

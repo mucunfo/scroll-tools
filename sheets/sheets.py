@@ -8,7 +8,7 @@ OUT         sheets/NAME/{x,y,z,confidence}.tif + meta.json, index.csv, index.jso
 
 Stop it at any time and run the same command again: it goes on from the last finished block.
 """
-import argparse, csv, ctypes, json, os, re, resource, subprocess, sys, threading, time, urllib.request
+import argparse, csv, ctypes, json, os, re, resource, shlex, subprocess, sys, threading, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -18,7 +18,7 @@ from volume import TILE, Prediction
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Values set on the tuning blocks of bench/PROTOCOL.md. See README.md, "How it works".
 BLOCK = dict(radius=10, cap=100, small=12, support=2, thick=1.7, parallel=0.75, offset=3.0, reach=44.0)
-SOLVE = dict(spin=0, same=1.0, stack=0.25, mu=1.0, rho=0.6, rounds=200, soft=1.3, power=4.0, conf=0.6, touch=1.0, threads=1, runs=6, sigma=0.7, wave=256, join=160.0)
+SOLVE = dict(spin=0, same=1.0, stack=0.25, mu=1.0, rho=0.6, rounds=200, soft=1.3, power=4.0, conf=0.6, touch=6.0, threads=1, runs=6, sigma=0.5, wave=256, next=0.1, face=1.0)
 FLAT = dict(step=10.0, fill=14.0, spread=2.5, cg=400, rounds=4)
 STACK = np.dtype([('a', '<u4'), ('b', '<u4'), ('up', '<f4'), ('down', '<f4')])
 
@@ -113,9 +113,9 @@ def solution(f):
 
 def stage_export(work, out, blocks, box, um, min_cm2, threads):
     """4. every sheet laid flat and written as tifxyz"""
-    f = f'{work}/solution.bin'; ns, spin, ax, start, wind, conf, stack = solution(f); k2 = (um * 1e-4) ** 2; err = ctypes.create_string_buffer(400); h = LIB.sheets_open('\n'.join(blocks).encode(), f.encode(), err, 400)
+    f = f'{work}/solve/solution.bin'; ns, spin, ax, start, wind, conf, stack = solution(f); k2 = (um * 1e-4) ** 2; err = ctypes.create_string_buffer(400); h = LIB.sheets_open('\n'.join(blocks).encode(), f.encode(), err, 400)
     if not h: raise RuntimeError(err.value.decode())
-    os.makedirs(f'{out}/sheets', exist_ok=True); par = doubles([*FLAT.values(), min_cm2 / k2, *(b[0] for b in box), *(b[1] for b in box), um, 2 * SOLVE['join']]); rows = {}; stop = threading.Event()
+    os.makedirs(f'{out}/sheets', exist_ok=True); par = doubles([*FLAT.values(), min_cm2 / k2, *(b[0] for b in box), *(b[1] for b in box), um]); rows = {}; stop = threading.Event()
 
     def one(i):
         if stop.is_set(): return                                     # sheets come in order of size: past the first small ones nothing is left
@@ -144,7 +144,7 @@ def stage_export(work, out, blocks, box, um, min_cm2, threads):
 
 def sheet_area(work, blocks, start):
     """voxels^2 of every sheet, by its atoms"""
-    f = f'{work}/solution.bin'; b = np.memmap(f, np.uint8, 'r'); ns, na, nx, _, _ = np.frombuffer(b[:20], '<i4'); o = 20 + 24 * int(nx) + 4 * (int(ns) + 1); atom = np.frombuffer(b[o:o + 4 * int(na)], '<u4')
+    f = f'{work}/solve/solution.bin'; b = np.memmap(f, np.uint8, 'r'); ns, na, nx, _, _ = np.frombuffer(b[:20], '<i4'); o = 20 + 24 * int(nx) + 4 * (int(ns) + 1); atom = np.frombuffer(b[o:o + 4 * int(na)], '<u4')
     head = np.dtype([('m', 'S4'), ('o', '<i4', 3), ('t', '<i4', 3), ('surfels', '<u4'), ('atoms', '<u4'), ('edges', '<u4'), ('cross', '<u4'), ('pitch', '<f4'), ('vox', '<u4')]); rec = np.dtype([('c', '<f4', 3), ('n', '<f4', 3), ('area', '<f4'), ('first', '<u4'), ('count', '<u4')])
     area = np.concatenate([np.fromfile(p, rec, int(np.fromfile(p, head, 1)['atoms'][0]), offset=head.itemsize)['area'] for p in blocks]); return np.add.reduceat(area[atom], start[:-1]) if na else np.zeros(0)
 
@@ -170,14 +170,15 @@ def main(argv=None):
     work = f'{a.out}/work'; os.makedirs(work, exist_ok=True); axis = read_axis(a.umbilicus, a.umbilicus_scale) if a.umbilicus else np.zeros((0, 3)); nt = 9; b1 = dict(prediction=a.prediction, level=a.level, threshold=a.threshold, box=box, block=BLOCK); b2 = dict(solve={k: v for k, v in SOLVE.items() if k != 'threads'}, axis=axis.tolist()); b3 = dict(flat=FLAT, min_area=a.min_area, um=um); f = f'{work}/run.json'
     old = load(f) if os.path.isfile(f) else None
     if old and old['input'] != json.loads(json.dumps(b1)): p.error(f'{work} belongs to a run with other input or block parameters; use another OUT or delete it')
-    if old and old['solve'] != json.loads(json.dumps(b2)): subprocess.run(['rm', '-rf', f'{work}/solution.bin', f'{work}/export'], check=True)
+    if old and old['solve'] != json.loads(json.dumps(b2)): subprocess.run(['rm', '-rf', f'{work}/solve', f'{work}/export'], check=True)
     elif old and old['export'] != json.loads(json.dumps(b3)): subprocess.run(['rm', '-rf', f'{work}/export'], check=True)
     save(f, dict(input=b1, solve=b2, export=b3)); t0 = time.time(); c0 = time.process_time(); say(f'{a.prediction.split("/")[-1]}  box zyx {box}  {um:g} um  {a.threads} threads')
     blocks = stage_blocks(vol, work, box, nt, a.threads)
     if not blocks: raise SystemExit('nothing in this box')
-    link = stage_links(work, blocks, a.threads); say(f'links done, {time.time() - t0:.0f} s'); sol = f'{work}/solution.bin'
+    link = stage_links(work, blocks, a.threads); say(f'links done, {time.time() - t0:.0f} s'); sol = f'{work}/solve/solution.bin'
     if not os.path.isfile(sol):
-        SOLVE['threads'] = a.threads; info = (ctypes.c_double * 8)(); q = np.ascontiguousarray(axis, np.float64); call(LIB.sheets_solve, '\n'.join(blocks).encode(), '\n'.join(link).encode(), doubles(SOLVE.values()), len(q), q.ctypes.data_as(ctypes.c_void_p), (sol + '.tmp').encode(), None, info); os.replace(sol + '.tmp', sol)
+        os.makedirs(f'{work}/solve', exist_ok=True)
+        SOLVE['threads'] = a.threads; info = (ctypes.c_double * 8)(); q = np.ascontiguousarray(axis, np.float64); call(LIB.sheets_solve, '\n'.join(blocks).encode(), '\n'.join(link).encode(), doubles(SOLVE.values()), len(q), q.ctypes.data_as(ctypes.c_void_p), (sol + '.tmp').encode(), None, info); os.replace(sol + '.tmp', sol); subprocess.run(f'rm -f {shlex.quote(sol)}.tmp.*', shell=True)
         say(f'{int(info[0])} atoms, handedness {int(info[1]):+d}, {100 * info[2]:.1f} % of the evidence kept, sheet spacing {info[3] * um:.0f} um, {time.time() - t0:.0f} s, peak memory {peak():.2f} GB')
     idx = stage_export(work, a.out, blocks, box, um, a.min_area, a.threads); A = [r['area_cm2'] for r in idx]; say(f'{len(idx)} sheets, {sum(A):.1f} cm2, largest {max(A, default=0):.1f} cm2, {sum(x >= 4 for x in A)} of 4 cm2 or more | {time.time() - t0:.0f} s, {time.process_time() - c0:.0f} processor s, peak memory {peak():.2f} GB')
     save(f'{a.out}/cost.json', dict(seconds=time.time() - t0, processor_seconds=time.process_time() - c0, peak_gb=peak(), bytes_read=vol.stats['bytes'], threads=a.threads))

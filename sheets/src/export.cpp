@@ -100,7 +100,7 @@ extern "C" void* sheets_open(const char* list, const char* solved, char* err, in
 }
 extern "C" void sheets_close(void* s) { delete (Session*)s; }
 
-// par: step, fill, max spread along the normal, cg iterations, rounds, smallest area (voxel^2), box z0 y0 x0 z1 y1 x1 (nothing is written outside), voxel in um, widest hole
+// par: step, fill, max spread along the normal, cg iterations, rounds, smallest area (voxel^2), box z0 y0 x0 z1 y1 x1 (nothing is written outside), voxel in um
 // info: area in voxel^2, rows, cols, stretch median, stretch 95 %, bbox zyx min/max (6), mean confidence, surfels
 extern "C" int sheets_export(void* session, u32 id, const double* par, const char* dir, const char* uuid, double* info, char* err, int nerr) {
     try {
@@ -114,7 +114,7 @@ extern "C" int sheets_export(void* session, u32 id, const double* par, const cha
             }
         }
         for (int k = 0; k < 14; k++) info[k] = 0; if (F.s.size() < 12) return 0;
-        F.neighbours(18, max(18., par[13])); F.frames(S.axis); F.solve(par[3], par[4]); u32 n = F.s.size();
+        F.neighbours(18, 72); F.frames(S.axis); F.solve(par[3], par[4]); u32 n = F.s.size();
         if (!F.keep.empty()) { u32 m = 0; for (u32 i = 0; i < n; i++) if (F.keep[i]) { F.s[m] = F.s[i]; F.U[m] = F.U[i]; F.V[m] = F.V[i]; F.u[m] = F.u[i]; F.v[m] = F.v[i]; m++; } n = m; F.s.resize(n); }
         float ul = 1e9, uh = -1e9, vl = 1e9, vh = -1e9; for (u32 i = 0; i < n; i++) { ul = min(ul, F.u[i]); uh = max(uh, F.u[i]); vl = min(vl, F.v[i]); vh = max(vh, F.v[i]); }
         const int w = (uh - ul) / step + 2, h = (vh - vl) / step + 2; if ((size_t)w * h > 400000000u) throw runtime_error("sheet does not lie flat"); size_t N = (size_t)w * h; vector<float> W(N, 0), X(N, 0), Y(N, 0), Zz(N, 0), near(N, 1e9), hh(N, 0), cf(N, 0), nn[3]; for (auto& a : nn) a.assign(N, 0);
