@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Turn the published surface prediction of a whole scroll into clean, separate sheets (tifxyz), on a CPU.
+
+    python sheets.py PREDICTION OUT [--z 3456:4608] [--threads 4]
+
+PREDICTION  OME-Zarr v2 with a binary surface prediction (surface-m7), an https:// address or a local folder
+OUT         sheets/NAME/{x,y,z,confidence}.tif + meta.json, index.csv, index.json
+
+Stop it at any time and run the same command again: it goes on from the last finished block.
+"""
+import argparse, csv, ctypes, json, os, re, resource, subprocess, sys, threading, time, urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+import numpy as np
+
+from volume import TILE, Prediction
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+# Values set on the tuning blocks of bench/PROTOCOL.md. See README.md, "How it works".
+BLOCK = dict(radius=10, cap=100, small=12, support=2, thick=1.7, parallel=0.75, offset=3.0, reach=44.0)
+SOLVE = dict(spin=0, same=1.0, stack=0.25, mu=1.0, rho=0.6, rounds=200, soft=1.3, power=4.0, conf=0.6, touch=1.0, threads=1, runs=6, sigma=0.7, wave=256, join=160.0)
+FLAT = dict(step=10.0, fill=14.0, spread=2.5, cg=400, rounds=4)
+STACK = np.dtype([('a', '<u4'), ('b', '<u4'), ('up', '<f4'), ('down', '<f4')])
+
+
+def library():
+    so = os.path.join(HERE, 'libsheets.so'); src = [os.path.join(HERE, 'src', f) for f in os.listdir(os.path.join(HERE, 'src'))]
+    if not os.path.isfile(so) or os.path.getmtime(so) < max(map(os.path.getmtime, src)):
+        print('building libsheets.so', flush=True); subprocess.run(['make', '-s', '-C', HERE], check=True)
+    lib = ctypes.CDLL(so); lib.sheets_open.restype = ctypes.c_void_p
+    return lib
+
+
+LIB = None
+
+
+def call(f, *a):
+    err = ctypes.create_string_buffer(400)
+    if f(*a, err, 400): raise RuntimeError(err.value.decode())
+
+
+def load(f):
+    with open(f) as i: return json.load(i)
+
+
+def save(f, v, indent=None):
+    """all or nothing: a killed run never leaves half a file"""
+    with open(f + '.tmp', 'w') as o: json.dump(v, o, indent=indent)
+    os.replace(f + '.tmp', f)
+
+
+def doubles(v): return (ctypes.c_double * len(v))(*map(float, v))
+
+
+def say(*a): print(time.strftime('%H:%M:%S'), *a, flush=True)
+
+
+def peak(): return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1 << 20 if sys.platform != 'darwin' else 1 << 30)
+
+
+def voxel_size(path, level):
+    """micrometres, from the name of the volume that the prediction was made on (open data bucket)"""
+    m = re.match(r'(https?://[^/]+/)(.+?/)representations/predictions/surfaces/(\d{14})-.*-L(\d)-', path + '-')
+    if not m: return None
+    try:
+        with urllib.request.urlopen(f'{m[1]}?list-type=2&delimiter=/&prefix={m[2]}volumes/{m[3]}-', timeout=60) as r: v = re.findall(r'<Prefix>[^<]*-([\d.]+)um-', r.read().decode())
+        return float(v[0]) * 2 ** (int(m[4]) + level) if v else None
+    except OSError: return None
+
+
+def read_axis(f, scale):
+    """umbilicus.json of the open data ({control_points: [{x, y, z}]}) or a text file with z y x per line"""
+    if f.endswith('.json'): q = np.array([[p['z'], p['y'], p['x']] for p in load(f)['control_points']], float)
+    else: q = np.loadtxt(f, ndmin=2)
+    return q[np.argsort(q[:, 0])] * scale
+
+
+def stage_blocks(vol, work, box, nt, threads):
+    """1. blocks -> surfels and atoms"""
+    size = nt * TILE; os.makedirs(f'{work}/blocks', exist_ok=True)
+    grid = [(z, y, x) for z in range(box[0][0] // size * size, box[0][1], size) for y in range(box[1][0] // size * size, box[1][1], size) for x in range(box[2][0] // size * size, box[2][1], size)]
+    name = lambda o: f'{work}/blocks/{o[0]:06d}_{o[1]:06d}_{o[2]:06d}.blk'
+    todo = [o for o in grid if not (os.path.isfile(name(o)) or os.path.isfile(name(o) + '.empty'))]; par = doubles(BLOCK.values()); t0 = time.time(); done = [0]; gate = threading.Semaphore(threads); lock = threading.Lock()
+
+    def one(o):
+        b = vol.block([k - TILE for k in o], [nt + 2] * 3, box)
+        if b is None or not b[TILE:-TILE, TILE:-TILE, 8:-8].any(): save(name(o) + '.empty', 0)
+        else:
+            with gate: call(LIB.sheets_block, b.ctypes.data_as(ctypes.c_void_p), (ctypes.c_int32 * 3)(*[nt + 2] * 3), (ctypes.c_int32 * 3)(*o), par, name(o).encode())
+        with lock:
+            done[0] += 1
+            if done[0] % max(1, len(todo) // 40) == 0 or done[0] == len(todo): say(f'blocks {len(grid) - len(todo) + done[0]}/{len(grid)}  {time.time() - t0:.0f} s, {vol.stats["bytes"] / 1e6:.0f} MB read, peak memory {peak():.2f} GB')
+    with ThreadPoolExecutor(threads + 1) as ex: list(ex.map(one, todo))          # one more than the cores: somebody is always reading
+    return [name(o) for o in grid if os.path.isfile(name(o))]
+
+
+def stage_links(work, blocks, threads):
+    """2. evidence that crosses block faces"""
+    link = [b[:-3] + 'lnk' for b in blocks]; txt = '\n'.join(blocks).encode()
+    with ThreadPoolExecutor(threads) as ex: list(ex.map(lambda i: os.path.isfile(link[i]) or call(LIB.sheets_link, txt, ctypes.c_uint(i), link[i].encode()), range(len(blocks))))
+    return link
+
+
+def solution(f):
+    """header of the solution file: numbers needed for the index"""
+    b = np.memmap(f, np.uint8, 'r'); o = 0
+
+    def rd(t, n):
+        nonlocal o; t = np.dtype(t); a = np.frombuffer(b[o:o + t.itemsize * n], t); o += a.nbytes; return a
+    ns, na, nx, spin, nk = map(int, rd('<i4', 5)); ax = rd('<f8', 3 * nx).reshape(3, nx).T; start = rd('<u4', ns + 1); rd('<u4', na); wind = rd('<i4', na); conf = rd('u1', na); rd('i1', na)
+    return ns, spin, ax, start, wind, conf, rd(STACK, nk)
+
+
+def stage_export(work, out, blocks, box, um, min_cm2, threads):
+    """4. every sheet laid flat and written as tifxyz"""
+    f = f'{work}/solution.bin'; ns, spin, ax, start, wind, conf, stack = solution(f); k2 = (um * 1e-4) ** 2; err = ctypes.create_string_buffer(400); h = LIB.sheets_open('\n'.join(blocks).encode(), f.encode(), err, 400)
+    if not h: raise RuntimeError(err.value.decode())
+    os.makedirs(f'{out}/sheets', exist_ok=True); par = doubles([*FLAT.values(), min_cm2 / k2, *(b[0] for b in box), *(b[1] for b in box), um, 2 * SOLVE['join']]); rows = {}; stop = threading.Event()
+
+    def one(i):
+        if stop.is_set(): return                                     # sheets come in order of size: past the first small ones nothing is left
+        d = f'{out}/sheets/s{i:05d}'; j = f'{work}/export/s{i:05d}.json'
+        if os.path.isfile(j): rows[i] = load(j); return
+        info = (ctypes.c_double * 14)(); call(LIB.sheets_export, ctypes.c_void_p(h), i, par, d.encode(), f's{i:05d}'.encode(), info)
+        r = dict(zip(('area', 'rows', 'cols', 'stretch', 'stretch95', 'z0', 'y0', 'x0', 'z1', 'y1', 'x1', 'confidence', 'surfels', 'atoms'), info)); save(j, r); rows[i] = r
+    os.makedirs(f'{work}/export', exist_ok=True); size = sheet_area(work, blocks, start) * k2; n = int((size >= 0.7 * min_cm2).sum())
+    with ThreadPoolExecutor(threads) as ex: list(ex.map(one, range(n)))
+    LIB.sheets_close(ctypes.c_void_p(h)); keep = [i for i in sorted(rows) if rows[i]['area'] * k2 >= min_cm2]; name = {i: f's{i:05d}' for i in keep}
+    on = {i: [] for i in keep}; under = {i: [] for i in keep}; per = 58 * k2 / 2        # one vote is one surfel looking at the other sheet; both sides vote
+    for a, b, up, dn in stack.tolist():
+        if a in on and b in on and up + dn >= 20:
+            lo, hi, w = (a, b, up) if up >= dn else (b, a, dn); r = dict(overlap_cm2=round((up + dn) * per, 4), agreement=round(w / (up + dn), 3)); on[lo].append(dict(sheet=name[hi], **r)); under[hi].append(dict(sheet=name[lo], **r))
+    idx = []
+    for i in keep:
+        r = rows[i]; w = wind[start[i]:start[i + 1]]; v = np.bincount(w - w.min()); big = lambda q: sorted(q, key=lambda e: -e['overlap_cm2'])
+        idx.append(dict(name=name[i], area_cm2=round(r['area'] * k2, 4), confidence=round(r['confidence'], 4), winding=int(v.argmax() + w.min()), rows=int(r['rows']), cols=int(r['cols']), stretch_median=round(r['stretch'], 4), stretch_p95=round(r['stretch95'], 4),
+                        bbox_xyz=[[round(r[k], 1) for k in ('x0', 'y0', 'z0')], [round(r[k], 1) for k in ('x1', 'y1', 'z1')]], outside=big(on[i]), inside=big(under[i])))
+    save(f'{out}/index.json', dict(voxel_um=um, axis_zyx=np.round(ax, 1).tolist(), handedness=spin, sheets=idx), 1)
+    with open(f'{out}/index.csv', 'w', newline='') as c:
+        w = csv.writer(c); w.writerow(['name', 'area_cm2', 'confidence', 'winding', 'rows', 'cols', 'stretch_median', 'z_min', 'z_max', 'next_sheet_outside', 'next_sheet_inside'])
+        for r in idx: w.writerow([r['name'], r['area_cm2'], r['confidence'], r['winding'], r['rows'], r['cols'], r['stretch_median'], r['bbox_xyz'][0][2], r['bbox_xyz'][1][2], *(' '.join(e['sheet'] for e in r[k][:3]) for k in ('outside', 'inside'))])
+    return idx
+
+
+def sheet_area(work, blocks, start):
+    """voxels^2 of every sheet, by its atoms"""
+    f = f'{work}/solution.bin'; b = np.memmap(f, np.uint8, 'r'); ns, na, nx, _, _ = np.frombuffer(b[:20], '<i4'); o = 20 + 24 * int(nx) + 4 * (int(ns) + 1); atom = np.frombuffer(b[o:o + 4 * int(na)], '<u4')
+    head = np.dtype([('m', 'S4'), ('o', '<i4', 3), ('t', '<i4', 3), ('surfels', '<u4'), ('atoms', '<u4'), ('edges', '<u4'), ('cross', '<u4'), ('pitch', '<f4'), ('vox', '<u4')]); rec = np.dtype([('c', '<f4', 3), ('n', '<f4', 3), ('area', '<f4'), ('first', '<u4'), ('count', '<u4')])
+    area = np.concatenate([np.fromfile(p, rec, int(np.fromfile(p, head, 1)['atoms'][0]), offset=head.itemsize)['area'] for p in blocks]); return np.add.reduceat(area[atom], start[:-1]) if na else np.zeros(0)
+
+
+def main(argv=None):
+    global LIB
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); p.add_argument('prediction'); p.add_argument('out')
+    for k in 'zyx': p.add_argument(f'--{k}', metavar='FROM:TO', help='part of the volume, in voxels of the prediction (default: all)')
+    p.add_argument('--threads', type=int, default=os.cpu_count()); p.add_argument('--um', type=float, help='voxel size of the prediction in micrometres (found by itself for the open data bucket)'); p.add_argument('--level', type=int, default=0, help='zarr level (default 0)')
+    p.add_argument('--umbilicus', help='scroll axis: umbilicus.json, or text with z y x per line (default: found from the sheets)'); p.add_argument('--umbilicus-scale', type=float, default=1.0, help='axis coordinates times this = prediction voxels')
+    p.add_argument('--min-area', type=float, default=0.1, metavar='CM2'); p.add_argument('--step', type=float, default=FLAT['step'], help='grid step of the tifxyz in voxels (default 10)'); p.add_argument('--threshold', type=float, default=0, help='sheet = prediction above this (default 0: the published ones are 0 / 255)')
+    p.add_argument('--cache', help='keep the downloaded chunks in this folder'); p.add_argument('--clean', action='store_true', help='delete the work folder when done'); p.add_argument('--set', action='append', default=[], metavar='NAME=VALUE', help='change an internal parameter')
+    a = p.parse_args(argv); a.prediction = a.prediction.rstrip('/'); FLAT['step'] = a.step
+    for s in a.set:
+        k, v = s.split('='); g = next((g for g in (BLOCK, SOLVE, FLAT) if k in g), None)
+        if g is None: p.error(f'no parameter {k}')
+        g[k] = float(v)
+    LIB = library(); vol = Prediction(a.prediction, a.level, a.threshold, a.cache); box = [[0, n] for n in vol.shape]
+    for k, s in enumerate((a.z, a.y, a.x)):
+        if s: u, v = s.split(':'); box[k] = [max(0, int(u or 0)), min(vol.shape[k], int(v or vol.shape[k]))]
+    um = a.um or voxel_size(a.prediction, a.level)
+    if not um: p.error('voxel size unknown: give --um')
+    work = f'{a.out}/work'; os.makedirs(work, exist_ok=True); axis = read_axis(a.umbilicus, a.umbilicus_scale) if a.umbilicus else np.zeros((0, 3)); nt = 9; b1 = dict(prediction=a.prediction, level=a.level, threshold=a.threshold, box=box, block=BLOCK); b2 = dict(solve={k: v for k, v in SOLVE.items() if k != 'threads'}, axis=axis.tolist()); b3 = dict(flat=FLAT, min_area=a.min_area, um=um); f = f'{work}/run.json'
+    old = load(f) if os.path.isfile(f) else None
+    if old and old['input'] != json.loads(json.dumps(b1)): p.error(f'{work} belongs to a run with other input or block parameters; use another OUT or delete it')
+    if old and old['solve'] != json.loads(json.dumps(b2)): subprocess.run(['rm', '-rf', f'{work}/solution.bin', f'{work}/export'], check=True)
+    elif old and old['export'] != json.loads(json.dumps(b3)): subprocess.run(['rm', '-rf', f'{work}/export'], check=True)
+    save(f, dict(input=b1, solve=b2, export=b3)); t0 = time.time(); c0 = time.process_time(); say(f'{a.prediction.split("/")[-1]}  box zyx {box}  {um:g} um  {a.threads} threads')
+    blocks = stage_blocks(vol, work, box, nt, a.threads)
+    if not blocks: raise SystemExit('nothing in this box')
+    link = stage_links(work, blocks, a.threads); say(f'links done, {time.time() - t0:.0f} s'); sol = f'{work}/solution.bin'
+    if not os.path.isfile(sol):
+        SOLVE['threads'] = a.threads; info = (ctypes.c_double * 8)(); q = np.ascontiguousarray(axis, np.float64); call(LIB.sheets_solve, '\n'.join(blocks).encode(), '\n'.join(link).encode(), doubles(SOLVE.values()), len(q), q.ctypes.data_as(ctypes.c_void_p), (sol + '.tmp').encode(), None, info); os.replace(sol + '.tmp', sol)
+        say(f'{int(info[0])} atoms, handedness {int(info[1]):+d}, {100 * info[2]:.1f} % of the evidence kept, sheet spacing {info[3] * um:.0f} um, {time.time() - t0:.0f} s, peak memory {peak():.2f} GB')
+    idx = stage_export(work, a.out, blocks, box, um, a.min_area, a.threads); A = [r['area_cm2'] for r in idx]; say(f'{len(idx)} sheets, {sum(A):.1f} cm2, largest {max(A, default=0):.1f} cm2, {sum(x >= 4 for x in A)} of 4 cm2 or more | {time.time() - t0:.0f} s, {time.process_time() - c0:.0f} processor s, peak memory {peak():.2f} GB')
+    save(f'{a.out}/cost.json', dict(seconds=time.time() - t0, processor_seconds=time.process_time() - c0, peak_gb=peak(), bytes_read=vol.stats['bytes'], threads=a.threads))
+    if a.clean: subprocess.run(['rm', '-rf', work], check=True)
+
+
+if __name__ == '__main__': main()

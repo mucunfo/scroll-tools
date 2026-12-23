@@ -1,0 +1,103 @@
+"""python -m pytest tests      (or: python tests/test_sheets.py)
+
+A small synthetic scroll with a known answer: one spiral of 11 turns, 5 voxels thick, bent, with holes and with bridges that glue
+neighbouring turns together. The program must give back large sheets that never change turn, the same bytes with 1 and with 4
+threads, and the same bytes after being killed half way.
+"""
+import csv, hashlib, io, json, os, pathlib, signal, subprocess, sys, tempfile, time, unittest, zlib
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__)); CLI = os.path.join(HERE, '..', 'sheets.py')
+SHAPE, PITCH, CENTRE, HAND = (160, 704, 704), 24.0, (352.0, 352.0), -1
+
+
+def winding(z, y, x):
+    """turn number as a real number: whole on the papyrus. The branch of the angle changes at 180 degrees."""
+    z, y, x = (np.asarray(a, float) for a in (z, y, x)); dy, dx = y - CENTRE[0] - 6 * np.sin(z / 40), (x - CENTRE[1]) * 1.12; t = np.arctan2(dy, dx)
+    return (np.hypot(dy, dx) + 5 * np.sin(3 * t) * np.minimum(1, np.hypot(dy, dx) / 80) + 3 * np.sin(z / 30)) / PITCH + HAND * t / (2 * np.pi)
+
+
+def volume():
+    z, y, x = np.ogrid[:SHAPE[0], :SHAPE[1], :SHAPE[2]]; V = np.zeros(SHAPE, np.uint8)
+    for k in range(0, SHAPE[0], 32):
+        w = winding(z[k:k + 32], y, x); V[k:k + 32] = (np.abs(w - np.rint(w)) * PITCH < 2.6) & (w > 1.5) & (w < 13)
+    g = np.random.default_rng(1)
+    for _ in range(40):                                              # holes
+        c = g.integers((0, 60, 60), (160, 640, 640)); V[max(0, c[0] - 9):c[0] + 9, c[1] - 9:c[1] + 9, c[2] - 9:c[2] + 9] = 0
+    for _ in range(14):                                              # bridges: solid lumps over two or three turns
+        c = g.integers((20, 90, 90), (140, 610, 610)); V[c[0] - 5:c[0] + 5, c[1] - 14:c[1] + 14, c[2] - 14:c[2] + 14] = 1
+    return V * 255
+
+
+def write_zarr(d, V, C=128):
+    import numcodecs
+    cod = numcodecs.Blosc('zstd', 3, numcodecs.Blosc.SHUFFLE); d = pathlib.Path(d); (d / '0').mkdir(parents=True); (d / '.zgroup').write_text(json.dumps({'zarr_format': 2}))
+    (d / '0/.zarray').write_text(json.dumps({'zarr_format': 2, 'shape': V.shape, 'chunks': [C] * 3, 'dtype': '|u1', 'compressor': cod.get_config(), 'fill_value': 0, 'order': 'C', 'filters': None, 'dimension_separator': '/'}))
+    (d / '.zattrs').write_text(json.dumps({'multiscales': [{'version': '0.4', 'datasets': [{'path': '0'}]}]}))
+    for z in range(0, V.shape[0], C):
+        for y in range(0, V.shape[1], C):
+            for x in range(0, V.shape[2], C):
+                c = np.zeros((C,) * 3, np.uint8); a = V[z:z + C, y:y + C, x:x + C]; c[:a.shape[0], :a.shape[1], :a.shape[2]] = a
+                f = d / f'0/{z // C}/{y // C}/{x // C}'
+                if c.any(): f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(cod.encode(c))
+
+
+def read_tiff(f):
+    """float32 strips, deflate: enough for the files written here, so that the test needs no TIFF package"""
+    b = pathlib.Path(f).read_bytes(); u = lambda o, n=4: int.from_bytes(b[o:o + n], 'little'); o = u(4); t = {u(o + 2 + 12 * i, 2): (u(o + 6 + 12 * i), u(o + 10 + 12 * i)) for i in range(u(o, 2))}
+    arr = lambda k: [t[k][1]] if t[k][0] == 1 else [u(t[k][1] + 4 * i) for i in range(t[k][0])]
+    return np.frombuffer(b''.join(zlib.decompress(b[p:p + n]) for p, n in zip(arr(273), arr(279))), '<f4').reshape(t[257][1], t[256][1])
+
+
+def digest(d):
+    h = {}
+    for r, _, fs in os.walk(d):
+        if os.sep + 'work' in r: continue
+        for f in fs:
+            if f != 'cost.json': h[os.path.relpath(os.path.join(r, f), d)] = hashlib.sha256(pathlib.Path(r, f).read_bytes()).hexdigest()
+    return h
+
+
+class Spiral(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(); d = cls.d = cls.tmp.name; cls.V = volume(); write_zarr(d + '/pred.zarr', cls.V); cls.run_cli('one', 1)
+
+    @classmethod
+    def tearDownClass(cls): cls.tmp.cleanup()
+
+    @classmethod
+    def command(cls, out, threads): return [sys.executable, CLI, cls.d + '/pred.zarr', f'{cls.d}/{out}', '--um', '9.362', '--threads', str(threads), '--min-area', '0.02']
+
+    @classmethod
+    def run_cli(cls, out, threads): subprocess.run(cls.command(out, threads), check=True, stdout=subprocess.DEVNULL)
+
+    def test_sheets_keep_their_turn(self):
+        rows = list(csv.DictReader(io.StringIO(pathlib.Path(self.d, 'one/index.csv').read_text()))); area = 0; wrong = 0; total = 0; offset = []
+        for r in rows:
+            z, y, x = (read_tiff(f'{self.d}/one/sheets/{r["name"]}/{k}.tif') for k in 'zyx'); ok = x > 0; w = winding(z[ok], y[ok], x[ok]); self.assertLess(np.median(np.abs(w - np.rint(w))) * PITCH, 1.0)
+            # follow the turn number along the grid: it may jump by one only where the angle passes 180 degrees
+            t = np.arctan2(y - CENTRE[0] - 6 * np.sin(z / 40), (x - CENTRE[1]) * 1.12); W = np.rint(winding(z, y, x)); u = np.where(ok, W * 2 * np.pi - HAND * t, np.nan); base = []
+            for a, b, m in ((u[:, 1:], u[:, :-1], ok[:, 1:] & ok[:, :-1]), (u[1:], u[:-1], ok[1:] & ok[:-1])): base.append(np.abs(a - b)[m])
+            j = np.concatenate(base); wrong += (j > np.pi).sum(); total += len(j); area += float(r['area_cm2'])
+        self.assertLess(wrong / total, 0.001); truth = (self.V > 0).sum() / 5.2 * (9.362e-4) ** 2; self.assertGreater(area / truth, 0.75); self.assertGreater(float(rows[0]['area_cm2']), 1.0)
+
+    def test_index(self):
+        r = json.loads(pathlib.Path(self.d, 'one/index.json').read_text()); s = {e['name']: e for e in r['sheets']}; self.assertEqual(sorted(s), sorted(os.listdir(self.d + '/one/sheets')))
+        for e in r['sheets']:
+            for o in e['outside']: self.assertIn(e['name'], [i['sheet'] for i in s[o['sheet']]['inside']])
+
+    def test_threads(self): self.run_cli('four', 4); self.assertEqual(digest(self.d + '/one'), digest(self.d + '/four'))
+
+    def test_killed_and_resumed(self):
+        """killed once with some blocks done, once right after the solve"""
+        d = pathlib.Path(self.d, 'killed/work')
+        for ready in (lambda: len(list(d.glob('blocks/*.blk'))) >= 2, lambda: (d / 'solution.bin').exists()):
+            p = subprocess.Popen(self.command('killed', 2), stdout=subprocess.DEVNULL)
+            while p.poll() is None and not ready(): time.sleep(.01)
+            self.assertIsNone(p.poll(), 'finished before it could be killed'); p.send_signal(signal.SIGKILL); p.wait()
+        self.assertFalse(os.path.exists(self.d + '/killed/index.json')); self.run_cli('killed', 2); self.assertEqual(digest(self.d + '/one'), digest(self.d + '/killed'))
+
+
+if __name__ == '__main__': unittest.main()
