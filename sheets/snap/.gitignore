@@ -1,0 +1,3 @@
+_kernel.so
+_kernel.so.*
+__pycache__/

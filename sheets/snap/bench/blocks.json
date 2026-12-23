@@ -1,0 +1,182 @@
+{
+ "about": "512-voxel cubes. corner = zyx in voxels of the level that is read. A, B, C come from earlier work; the others were drawn at random (numbered as drawn, d = tuning, t = test) before any parameter was set.",
+ "volumes": {
+  "PHerc0139": {
+   "volume": "20250728140407",
+   "voxel_um": 9.362,
+   "level": 0
+  },
+  "PHercParis4": {
+   "volume": "20260411134726",
+   "voxel_um": 2.4,
+   "level": 2
+  },
+  "PHerc1451": {
+   "volume": "20260319101107",
+   "voxel_um": 2.4,
+   "level": 2
+  },
+  "PHerc0814": {
+   "volume": "20250804134230",
+   "voxel_um": 9.362,
+   "level": 0
+  },
+  "PHerc0500P2": {
+   "volume": "20250820143440",
+   "voxel_um": 9.362,
+   "level": 0
+  },
+  "PHerc1447": {
+   "volume": "20250521151220",
+   "voxel_um": 8.64,
+   "level": 0
+  },
+  "PHerc0172": {
+   "volume": "20241024131838",
+   "voxel_um": 7.91,
+   "level": 0
+  }
+ },
+ "blocks": {
+  "A": {
+   "scroll": "PHerc0139",
+   "corner": [3128, 3008, 1664],
+   "set": "tuning"
+  },
+  "B": {
+   "scroll": "PHerc0139",
+   "corner": [3584, 2048, 2560],
+   "set": "tuning"
+  },
+  "C": {
+   "scroll": "PHercParis4",
+   "corner": [7168, 1536, 3584],
+   "set": "tuning"
+  },
+  "d0139_0": {
+   "scroll": "PHerc0139",
+   "corner": [3072, 3584, 3584],
+   "set": "tuning"
+  },
+  "d0139_1": {
+   "scroll": "PHerc0139",
+   "corner": [7168, 2560, 4096],
+   "set": "tuning"
+  },
+  "d1451_0": {
+   "scroll": "PHerc1451",
+   "corner": [10240, 1024, 2560],
+   "set": "tuning"
+  },
+  "dP4_0": {
+   "scroll": "PHercParis4",
+   "corner": [14848, 4608, 5632],
+   "set": "tuning"
+  },
+  "dP4_1": {
+   "scroll": "PHercParis4",
+   "corner": [8704, 4096, 4096],
+   "set": "tuning"
+  },
+  "t0139_0": {
+   "scroll": "PHerc0139",
+   "corner": [7168, 3584, 4096],
+   "set": "test"
+  },
+  "t0139_1": {
+   "scroll": "PHerc0139",
+   "corner": [3584, 3584, 3584],
+   "set": "test"
+  },
+  "t0139_2": {
+   "scroll": "PHerc0139",
+   "corner": [6656, 2048, 3072],
+   "set": "test"
+  },
+  "t0139_3": {
+   "scroll": "PHerc0139",
+   "corner": [2048, 3584, 1024],
+   "set": "test"
+  },
+  "t0172_0": {
+   "scroll": "PHerc0172",
+   "corner": [8128, 1088, 3392],
+   "set": "test"
+  },
+  "t0172_1": {
+   "scroll": "PHerc0172",
+   "corner": [8960, 4224, 2880],
+   "set": "test"
+  },
+  "t0172_2": {
+   "scroll": "PHerc0172",
+   "corner": [2816, 448, 4288],
+   "set": "test"
+  },
+  "t0500P2_0": {
+   "scroll": "PHerc0500P2",
+   "corner": [1856, 1152, 1344],
+   "set": "test"
+  },
+  "t0500P2_1": {
+   "scroll": "PHerc0500P2",
+   "corner": [5120, 1280, 1536],
+   "set": "test"
+  },
+  "t0814_0": {
+   "scroll": "PHerc0814",
+   "corner": [4032, 3392, 1856],
+   "set": "test"
+  },
+  "t0814_1": {
+   "scroll": "PHerc0814",
+   "corner": [2368, 3392, 2368],
+   "set": "test"
+  },
+  "t1447_0": {
+   "scroll": "PHerc1447",
+   "corner": [13440, 3904, 3392],
+   "set": "test"
+  },
+  "t1447_1": {
+   "scroll": "PHerc1447",
+   "corner": [13312, 2112, 3648],
+   "set": "test"
+  },
+  "t1451_0": {
+   "scroll": "PHerc1451",
+   "corner": [3072, 2560, 3072],
+   "set": "test"
+  },
+  "t1451_1": {
+   "scroll": "PHerc1451",
+   "corner": [4608, 2048, 2560],
+   "set": "test"
+  },
+  "t1451_2": {
+   "scroll": "PHerc1451",
+   "corner": [4096, 3072, 2048],
+   "set": "test"
+  },
+  "tP4_0": {
+   "scroll": "PHercParis4",
+   "corner": [16896, 6144, 4608],
+   "set": "test"
+  },
+  "tP4_1": {
+   "scroll": "PHercParis4",
+   "corner": [10240, 3584, 4096],
+   "set": "test"
+  },
+  "tP4_2": {
+   "scroll": "PHercParis4",
+   "corner": [14848, 3584, 3072],
+   "set": "test"
+  },
+  "tP4_3": {
+   "scroll": "PHercParis4",
+   "corner": [14848, 5632, 4608],
+   "set": "test"
+  }
+ }
+}
