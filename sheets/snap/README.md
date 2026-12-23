@@ -132,7 +132,7 @@ python bench/run.py BLOCK... --fibres ...            # every method on every blo
 python bench/table.py bench/results.json             # the tables above, from the raw counts in this folder
 ```
 
-`bench/ruler.py` states both rulers in full, `bench/blocks.json` the blocks (drawn at random before tuning) and `bench/results.json` every
+`bench/ruler.py` states both rulers in full, `bench/blocks.json` the blocks and when they were drawn, and `bench/results.json` every
 count. The official snap comes from a checkout of `ScrollPrize/villa` (`VILLA=/path/to/villa`).
 
 MIT licence. The scans, surface predictions, meshes and fibre lines belong to the Vesuvius Challenge open data and keep their own terms.
