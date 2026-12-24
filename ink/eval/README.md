@@ -12,7 +12,7 @@ Run from the folder `ink/`. Everything is read from public addresses and kept un
 | Which side is written? | `python eval/sheets_vs_published.py sides BLOCK` for the traced sheets, then `python eval/sides.py axis`, `... groups`, `... single` |
 | Order of the layers | `python eval/layers.py` (after `accuracy.py`) |
 | Cost | the reports of the runs above (`cpu_s`, `cpu_s_cm2`, `wall_s`); peak memory with `/usr/bin/time -v` |
-| Pictures | `python eval/figures.py label WINDOW FILE`, `... controls WINDOW FILE`, `... models WINDOW FILE --models A B`, `... traced BLOCK,BLOCK FILE` |
+| Pictures | `python eval/figures.py label WINDOW FILE`, `... controls WINDOW FILE`, `... models WINDOW FILE --models A B`, `... traced BLOCK,BLOCK FILE`, `... winding FOLDER FILE` |
 
 `windows.json` lists the pages with published labels: address of the mesh, rows and columns, scan, level, label, what the page was used for (`tune` or `test`) and who drew it. `meshes.json` lists the published meshes of the side test.
 

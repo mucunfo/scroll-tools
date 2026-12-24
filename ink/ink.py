@@ -260,7 +260,7 @@ class Reader:
     def run_key(self, path, side):
         """Changes when anything that can change the result changes: options, axis, scan, model or the sheet itself."""
         o = self.options
-        names = 'model level mesh_level um overlap views depth flatten tile precision turn hold_out cells min_piece_cm2'
+        names = 'model level mesh_level um overlap views depth flatten tile precision turn hold_out cells min_piece_cm2 block'
         used = {k: getattr(o, k) for k in names.split()}
         used.update(version=VERSION, volume=self.volume.path, front=side.front, decided=side.decided)
         for name in o.model:

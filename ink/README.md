@@ -131,7 +131,7 @@ The same model, on the same pages, where their letters cannot be:
 | next winding in | 0.514 (4%) | 0.547 (17%) | 0.482 (9%) | 0.544 (25%) |
 | next winding out | 0.466 (4%) | 0.447 (18%) | 0.461 (3%) | 0.556 (24%) |
 
-*AUC against the label of the right sheet.* What this shows:
+*AUC against the label of the right sheet. In brackets: share of the labelled points that the model calls ink.* What this shows:
 
 - The letters are gone on the wrong side, in shuffled papyrus and one winding away. The neighbouring windings show other strokes: their own.
 - 75 um of depth error blurs the letters but does not remove them, so a legible page is not proof of a perfectly placed surface.
@@ -141,7 +141,7 @@ The same model, on the same pages, where their letters cannot be:
 
 ## Is a sheet traced on a processor good enough to read?
 
-Test: sheets traced without a GPU by [`../sheets`](../sheets) (commit 0f56477) in the blocks of its benchmark that nobody tuned anything on (`role: measure`), read with this tool, then compared point by point with the ink of the published surface, read the same way. A block is 1024 voxels wide, about 1 cm.
+Test: sheets traced without a GPU by [`../sheets`](../sheets) (commit 0f56477) in the blocks of its benchmark that nobody tuned anything on (`role: measure`), read with this tool, then compared point by point with the ink of the published surface, read the same way. A block is 1024 voxels wide, about 1 cm. Two more blocks, 0139-t1 and P4-t1, were used while this test was being written. The tracer was tuned on them, so they are not in the table.
 
 | Block | Sheets of 0.3 cm2 or more | Lie on a published mesh | On the same sheet | On another winding | 6 to 20 voxels off | Ink, r where they touch: median, worst | Ink, r whole sheet: median, worst |
 |---|---|---|---|---|---|---|---|
@@ -175,15 +175,19 @@ python ink.py batch folder_of_tifxyz SCAN.zarr -o out --hours 9
 - `ranking.html` and `ranking.csv` sort the sheets by how much they look like writing: strokes of pen width, connected pieces of letter size, and rows that run along the horizontal fibres. The rows are compared with the same map after its vertical strips are slid at random (`row_z`).
 - Sheets are visited in space order, so the chunks in memory are used again.
 
-Measured on the blocks above, 2 threads, on a machine shared with many other jobs: 316 sheets and pieces, 133 cm2, no failures, 112 to 197 cm2 per hour, 0.6% of the area of the traced sheets not read. The run was stopped and started again about every ten minutes.
+Measured on the blocks above, 2 threads, on a machine shared with many other jobs: 324 sheets and pieces, 137 cm2, no failures, 112 to 197 cm2 per hour in the five large blocks, 0.6% of the area of the traced sheets not read. The run was stopped and started again about every ten minutes.
 
 ![one traced winding](img/winding.jpg)
 
-*What a night gives: one winding of PHerc0139, 27 cm long and 1 cm high, traced on a processor and read in one go. Rows of letters on the left and right, and in the middle a long stretch that the model floods.*
+*What comes out at the end of the chain: one winding of PHerc0139, 27 cm long, traced on a processor by [`../sheets`](../sheets) and read in one go. Cut into four strips; the end of a strip goes on in the next. Ink in red over the fibres. The model was trained on this scroll.*
 
-**Flooded papyrus.** On some stretches the model calls nearly everything ink, on published meshes too. We do not know why. This winding came out as the best sheet of all until we saw the picture. Now stretches where more than 60% of a 4 mm square is ink are left out of the score, their share is given in the report and the ranking (`flooded`), and there is a warning above 10%. On the 18 pages with published labels the share is 0 to 9%.
+**Flooded papyrus.** On some stretches the model calls nearly everything ink, on published meshes too. We do not know why. The winding below came out as the best sheet of all until we looked at it. Now stretches where more than 60% of a 4 mm square is ink are left out of the score, their share is given in the report and the ranking (`flooded`), and there is a warning above 10%. On the 18 pages with published labels the share is 0 to 9%.
 
-How far to trust the ranking: not far. On the sheets that can be compared, the score follows the ink of the published mesh only weakly (Spearman 0.26 to 0.51 in the five blocks; -0.30 to 0.38 before flooded stretches were left out). In some control windows shuffled papyrus or the wrong side scored as high as the real page. It is a reading order, not a detector.
+![a flooded winding](img/flooded.jpg)
+
+*Another winding of the same scroll. Rows of letters on both sides, and in the middle a stretch that means nothing.*
+
+How far to trust the ranking: not far. On the sheets that can be compared, the score follows the ink of the published mesh only weakly (Spearman 0.26 to 0.51 in the five blocks; -0.30 to 0.38 before flooded stretches were left out). On the four control pages above, shuffled papyrus and the wrong side score 0.2 to 2.0 and the real pages 2.6 to 5.8, but a neighbouring winding scores as high as the page itself: it has its own letters. The score is a reading order, not a detector.
 
 ## Cost
 
@@ -193,12 +197,12 @@ Processor seconds on 2 threads of a 2.1 GHz Xeon with AMX, on a busy machine.
 |---|---|---|---|
 | the example above | 4.2 cm2, 20 voxels | 12.7 | 1.8 GB |
 | 156 traced sheets | 0.3 to 1.2 cm2, 10 voxels | 12 to 16 | |
-| PHerc1447 w058, published mesh | 15.4 cm2, 4 voxels | 15.6 | 2.6 GB |
-| the traced winding above | 28.5 cm2, 10 voxels | 13.4 | |
+| PHerc1447 w058, published mesh | 15.4 cm2, 4 voxels | 15.6 | 2.1 GB |
+| the two long windings above | 24.3 and 28.5 cm2, 10 voxels | 15 and 13 | 2.5 GB (`--cache-mb 700`) |
 
 About 3.5 of these seconds go into the flattened layers, the rest into the network. `--overlap 0.5` instead of the default 0.25 doubles the network part.
 
-The page is read in blocks of 2048 pixels that are kept on disk, so memory grows slowly with its size, and a page that was stopped goes on at the next block. Flattening alone, which used to run out of memory on large or finely sampled meshes: 22 cm2 at step 4 (PHerc1447 w058, 2.3 million points) in 14 s with 0.7 GB, 48 cm2 at step 20 (PHerc0139 w055) in 8 s with 0.3 GB.
+The page is read in blocks of 2048 pixels that are kept on disk, so memory grows slowly with its size, and a page that was stopped goes on at the next block. Tested on the page of the example: killed three times with `kill -9` and started again, it came out the same, pixel for pixel, as when it was never stopped. Flattening alone, which used to run out of memory on large or finely sampled meshes: 22 cm2 at step 4 (PHerc1447 w058, 2.3 million points) in 14 s with 0.7 GB, 48 cm2 at step 20 (PHerc0139 w055) in 8 s with 0.3 GB.
 
 **The time depends on the processor.** The network runs in bfloat16 where the processor has AMX or AVX512-BF16, and in float32 elsewhere. The same page and the same tiles of 256 x 256 pixels (two pages, 78 and 47 tiles):
 

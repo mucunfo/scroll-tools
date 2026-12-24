@@ -5,6 +5,7 @@ python eval/figures.py models WINDOW FILE.png --models A B ...        the same p
 python eval/figures.py controls WINDOW FILE.png                        the page where its letters cannot be
 python eval/figures.py traced B1,B2  FILE.png [--sheets S1 S2 ...]    published mesh above, traced sheet below
                                                                      (default: best, quarters, median and worst)
+python eval/figures.py winding FOLDER FILE.jpg --width 1700           a long page that ink.py wrote, cut into strips
 """
 
 import argparse
@@ -12,6 +13,7 @@ import json
 import os
 
 import numpy as np
+from PIL import Image
 from scipy import ndimage as ni
 
 from labels import load_page, windows
@@ -110,9 +112,25 @@ def traced(o):
     figure.panel(top + bottom, um, len(chosen), o.width).save(o.file)
 
 
+def winding(o, strips=4, gap=60):
+    """A page much wider than high, cut into strips. `what` is the folder ink.py wrote."""
+    Image.MAX_IMAGE_PIXELS = None
+    with open(f'{o.what}/report.json') as f:
+        report = json.load(f)
+    height, width = report['page_px']
+    page = Image.open(f'{o.what}/{report["sheet"]}_fibres.jpg')
+    width //= strips
+    out = Image.new('RGB', (width, strips * (height + gap) - gap), figure.BACKGROUND)
+    for i in range(strips):
+        out.paste(page.crop((i * width, 0, (i + 1) * width, height)), (0, i * (height + gap)))
+    scale = o.width / width
+    out = out.resize((o.width, int(out.height * scale)), Image.LANCZOS)
+    figure.bar(out, report['um'] / scale).save(o.file)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('kind', choices=['label', 'controls', 'models', 'traced'])
+    p.add_argument('kind', choices=['label', 'controls', 'models', 'traced', 'winding'])
     p.add_argument('what')
     p.add_argument('file')
     p.add_argument('--accuracy', default='out/accuracy')
@@ -126,7 +144,7 @@ def main():
     p.add_argument('--threads', type=int, default=os.cpu_count())
     p.set_defaults(tile=None, overlap=None, views=1, precision=None)
     o = p.parse_args()
-    dict(label=label, controls=controls, models=models, traced=traced)[o.kind](o)
+    dict(label=label, controls=controls, models=models, traced=traced, winding=winding)[o.kind](o)
 
 
 if __name__ == '__main__':
