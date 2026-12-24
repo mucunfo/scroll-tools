@@ -174,8 +174,8 @@ static vector<i32> greedy(u32 n, const vector<Rel>& rel, float mu, float rho, bo
 }
 
 // Exact descent. The misfit is convex in every difference W[b] - W[a], so when no set of nodes can be moved by one winding with a
-// gain, no better answer exists. The best set to move is a minimum cut. The reruns may stop early: after two rounds in a row that
-// gain less than `tol` of the best round.
+// gain, no better answer exists. The best set to move is a minimum cut. With `tol` it stops early: after two rounds in a row that
+// gain less than this share of the best round.
 static void descend(u32 n, const vector<Rel>& rel, vector<i32>& W, int rounds, double tol = 0) {
     vector<u32> st; for (u32 i = 0; i < rel.size(); i++) if (!i || rel[i].a != rel[i - 1].a || rel[i].b != rel[i - 1].b) st.push_back(i); st.push_back(rel.size()); vector<MinCut::Pair> P(st.size() - 1); vector<MinCut::Big> t; MinCut M;
     double most = 0; int idle = 0;
@@ -297,7 +297,7 @@ struct Scroll {
         const size_t lo = layer[hold ? l - 1 : l].lo, mid = layer[l].lo, hi = layer[top].hi; const u32 A = S.base[mid], E = S.base[hi], D = S.base[layer[done].hi]; u32 N = 1; for (u32 i = S.base[lo]; i < A; i++) { node[i] = 0; off[i] = W[i]; } for (u32 i = A; i < E; i++) if (lead[i] == i && !dead[i]) { node[i] = N++; off[i] = 0; }
         for (u32 i = A; i < E; i++) if (lead[i] != i || dead[i]) { node[i] = dead[i] ? 0 : node[lead[i]]; off[i] = dead[i] ? 0 : turn(lead[i], i, spin); }
         vector<i32> w(N); if (state.empty() || !get(state + ".base", w.data(), N * 4)) {
-            vector<Rel> r; relations(spin, lo, hi, 0, r); w = greedy(N, r, P.mu, P.rho); settle(N, r, w, P.rounds, fine); if (!state.empty()) put(state + ".base", w.data(), N * 4); if (getenv("SHEETS_VERBOSE")) fprintf(stderr, "layers %u-%u: %u atoms, %u pieces, %zu votes, %.0f processor s so far\n", l, top, E - A, N - 1, r.size(), clock() / 1e6);
+            vector<Rel> r; relations(spin, lo, hi, 0, r); w = greedy(N, r, P.mu, P.rho); settle(N, r, w, P.rounds, fine, P.tol / 10); if (!state.empty()) put(state + ".base", w.data(), N * 4); if (getenv("SHEETS_VERBOSE")) fprintf(stderr, "layers %u-%u: %u atoms, %u pieces, %zu votes, %.0f processor s so far\n", l, top, E - A, N - 1, r.size(), clock() / 1e6);
         }
         for (u32 i = A; i < E; i++) W[i] = w[node[i]] - w[0] + off[i]; if (!runs) return;
         parallel(runs, min(P.threads, 3), [&](size_t k) {
