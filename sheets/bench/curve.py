@@ -1,6 +1,7 @@
 """Coverage and purity of a seeded grower against the processor time it was given.
 
 usage: curve.py BLOCK NAME FOLDER...      FOLDER is the OUT of rivals/tracks.py or rivals/growpatch.py; writes WORK/results/BLOCK/NAME.curve.json
+       curve.py --md NAME...         mean over the measured blocks: coverage after 150, 250, 350 and 450 processor seconds, straight lines between the measured steps
 """
 import sys
 from common import *
@@ -26,4 +27,10 @@ def main(b, name, out, points=8):
     os.makedirs(f'{WORK}/results/{b}', exist_ok=True); json.dump(C, open(f'{WORK}/results/{b}/{name}.curve.json', 'w'), default=float, indent=1)
 
 
-if __name__ == '__main__': main(*sys.argv[1:4])
+def table(names, at=(150, 250, 350, 450)):
+    B = [b['id'] for b in blocks('measure')]; print('| processor seconds per block | ' + ' | '.join(map(str, at)) + ' |\n|---' + '|---' * len(at) + '|')
+    for m in names:
+        C = [[(0, 0)] + [(p['cpu_s'], p['coverage']) for p in json.load(open(f'{WORK}/results/{b}/{m}.curve.json'))] for b in B]; print(f'| {m} | ' + ' | '.join(f'{100 * np.mean([np.interp(t, *zip(*c)) for c in C]):.0f} %' for t in at) + ' |')
+
+
+if __name__ == '__main__': table(sys.argv[2:]) if sys.argv[1] == '--md' else main(*sys.argv[1:4])

@@ -25,10 +25,27 @@ python sheets.py https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com
 
 ## Results
 
-Unless it says otherwise, everything below was measured with the code as it is here, on 2 threads of a shared 4-core machine, from the published `surface-m7` predictions at 9.4 µm, with the values that are
+Unless it says otherwise, everything below was measured with the code as it is here, on 2 threads of a shared 4-core machine, from the published `surface-m7` predictions at 8.6 to 9.6 µm, with the values that are
 the defaults now. They were set on the four tuning blocks of `bench/PROTOCOL.md` and on the PHerc0139 strip, never on the measured blocks of the bench.
 
-**Tuning blocks** (1024³, `bench/score.py`, sheets of 0.1 cm² or more):
+**Against the official tools**, on nine blocks of 1024³ voxels (about 1 cm) from seven scrolls. The blocks were drawn by lot and the rules frozen before any method ran. Same input and same processor for all, sheets of 0.1 cm² or more, mean of
+the nine blocks and the worst of them:
+
+| | area, repeats counted once | purity: mean, worst block | mixed patches | reference covered: mean, worst block | processor time | area per processor hour | memory |
+|---|---|---|---|---|---|---|---|
+| **sheets** | 18.1 cm² | 97.6 %, 92.4 % | 32 of 215 | 66 %, 43 % | 61 s | 1069 cm² | 1.0 GB |
+| official track graph, tracks twice as dense | 11.1 cm² | 96.9 %, 90.8 % | 84 of 416 | 46 %, 15 % | 471 s | 85 cm² | 0.6 GB |
+| official track graph | 5.7 cm² | 97.5 %, 90.1 % | 68 of 215 | 19 %, 5 % | 384 s | 54 cm² | 0.6 GB |
+| official GrowPatch | 12.2 cm² | 88.4 %, 59.0 % | 29 of 88 | 13 %, 2 % | 513 s | 86 cm² | 0.3 GB |
+
+So sheets finds more papyrus than either tool, 66 % of the reference against 46 %, for an eighth of the processor time (the dense track graph was still gaining when its time was up). Its purity is no better than that of the track graph: ahead on four blocks, behind on five. In patches of 0.5 cm² or more
+its purity falls to 94.7 %, and on four extra blocks the published patches of ATLAS-30K are purer than ours (99.1 against 93.9 %), with 23 % of the reference covered against 75 %. Every block, the settings of the rivals, ATLAS-30K, pictures and the command behind each table are in [bench/](bench/README.md).
+
+![One block with the reference, sheets, the track graph and GrowPatch](bench/img/1447-1_cut.jpg)
+
+*A block of PHerc1447, a scroll that none of the tools was tuned for. From the left: published reference, sheets, track graph (dense), GrowPatch. The two blocks where our purity is worst are shown in [bench/](bench/README.md#pictures).*
+
+**Tuning blocks** (same size, seen while the program was made, so this is what it can do when tuned for the place and not a result):
 
 | block | sheets | purity | mixed sheets | reference surface covered |
 |---|---|---|---|---|
@@ -37,8 +54,8 @@ the defaults now. They were set on the four tuning blocks of `bench/PROTOCOL.md`
 | PHerc0814 | 8.5 cm² | 99.6 % | 1 of 31 | 67 % |
 | PHerc0500P2 | 14.4 cm² | 98.6 % | 2 of 26 | 58 % |
 
-"Mixed" means that another winding holds 5 % or more of the sheet. As in the protocol, this counts only the reference that agrees with itself.
-Against all of it, purity is 96.0, 99.7, 99.5 and 97.1 %.
+"Mixed" means that another winding holds 5 % or more of the sheet. As in the protocol, both tables count only the reference that agrees with itself.
+Against all of it, purity on the nine blocks is 95.4 %, and on the tuning blocks 96.0, 99.7, 99.5 and 97.1 %.
 
 **Strips across a whole scroll** (every x and y):
 
@@ -50,7 +67,7 @@ Against all of it, purity is 96.0, 99.7, 99.5 and 97.1 %.
 
 The purity of the strip is against the 37 published windings of PHerc0139, by the rules of the bench. They cover about a quarter of our area (134 cm²); the rest is not
 judged. In brackets: without windings 40 to 45, most of which fail the bench's own consistency test. Sheets of 4 cm² or more have 96.5 % (98.5 %), and 6 of the 22 judged
-ones are mixed (2 of 20). Four of those six have less than 60 % of their judged part on one winding. **This is below the 99 % of the blocks.** Part of the difference is ours and part is in the reference: at one place we followed
+ones are mixed (2 of 20). Four of those six have less than 60 % of their judged part on one winding. **This is below the 99.4 % of the tuning blocks and the 97.6 % of the nine blocks.** Part of the difference is ours and part is in the reference: at one place we followed
 in the CT, one unbroken layer changes its published number. How much of the difference is whose is not measured. One constant ties our winding numbers to 93 % of the area of
 all published windings.
 

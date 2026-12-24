@@ -94,3 +94,6 @@ The headline is the plain mean over all measured blocks, each block with the sam
 Nothing in sections 1 to 6 changed: blocks, reference, thresholds and formulas are those of commit `96f67c9`. Additions:
 
 - **Extra blocks for ATLAS-30K** (`role: atlas`, `draw_atlas.py`, seed 20261224). The data set covers chosen windows of each scroll. Five of the nine measured blocks hold no ATLAS-30K patch and two hold almost none on the reference, so the main table says nothing about its quality. One block per scroll was drawn by the same rules among those with 5 cm² or more of ATLAS-30K. They are reported apart and do not enter the means.
+- **Rivals tuned on all four tuning blocks**, not only on 0139-t1 (`RIVALS.md`). The track graph now goes on to shorter seed tracks when the longest 10 % are used up, so it always spends its budget or all its seeds.
+- **A second row for the track graph** with tracks twice as dense. On the tuning blocks it covers more but its purity is 98.8 %, below the 99 % that section 6 asks for, so the rule picks the sparser one. Both rows are shown.
+- **`support.py`**: share of the patch area that lies on the prediction, which needs no reference. Added after GrowPatch patches were seen to cut across sheets. It is reported apart and changes no other number.

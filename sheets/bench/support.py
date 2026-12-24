@@ -28,4 +28,5 @@ if __name__ == '__main__':
         V = load(b['id'], b['n'])
         for m in a.names: r = measure(b['id'], m, V); R[m].append(r); print(f"{b['id']:9s} {m:12s} patches {r['patches']:4d} on the prediction {-1 if r['share'] is None else r['share']:.3f} patches under 70 %: {r['bad']:3d} unique {r['unique']:6.2f} sheet area {r['sheet']:6.2f} cm2", flush=True)
     json.dump(R, open(f'{WORK}/results/support_{a.role}.json', 'w'), default=float, indent=1)
-    for m, r in R.items(): print(f"mean      {m:12s} on the prediction {np.mean([x['share'] for x in r if x['share'] is not None]):.3f} patches under 70 %: {sum(x['bad'] for x in r)}/{sum(x['patches'] for x in r)} sheet area {np.mean([x['sheet'] for x in r]):.2f} cm2 per block")
+    print('\n| | patch area on the prediction | patches with less than 70 % of it there | area on the prediction, repeats counted once |\n|---|---|---|---|')
+    for m, r in R.items(): print(f"| {m} | {100 * np.mean([x['share'] for x in r if x['share'] is not None]):.1f} % | {sum(x['bad'] for x in r)} of {sum(x['patches'] for x in r)} | {np.mean([x['sheet'] for x in r]):.1f} cm² |")

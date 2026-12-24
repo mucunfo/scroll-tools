@@ -1,6 +1,6 @@
 """Side-by-side pictures of one block.
 
-usage: figures.py BLOCK OUT LABEL=FOLDER...  [--z Z] [--crop Y X SIZE]      OUT.jpg writes OUT_cut.jpg and OUT_surface.jpg, anything else writes png
+usage: figures.py BLOCK OUT LABEL=FOLDER...  [--z Z] [--crop Y X SIZE] [--width 900]      OUT.jpg writes OUT_cut.jpg and OUT_surface.jpg, anything else writes png
 
 OUT_cut.png      one XY slice of the tomography per method: every patch cuts the slice as a line, one colour per patch; the reference comes first
 OUT_surface.png  the three largest patches of each method, flattened: mean tomography within 1.5 voxels of the surface. Papyrus fibres should run without a break
@@ -75,6 +75,6 @@ def main(name, out, sets, z=None, width=900, top=3, crop=None):
 
 
 if __name__ == '__main__':
-    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); a.add_argument('block'); a.add_argument('out'); a.add_argument('sets', nargs='+', help='LABEL=FOLDER; FOLDER ends in :local for block voxels'); a.add_argument('--z', type=int); a.add_argument('--crop', type=int, nargs=3, help='y x size inside the block'); a = a.parse_args(); b = block(a.block); S = []
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); a.add_argument('block'); a.add_argument('out'); a.add_argument('sets', nargs='+', help='LABEL=FOLDER; FOLDER ends in :local for block voxels'); a.add_argument('--z', type=int); a.add_argument('--crop', type=int, nargs=3, help='y x size inside the block'); a.add_argument('--width', type=int, default=900, help='pixels per panel'); a = a.parse_args(); b = block(a.block); S = []
     for s in a.sets: l, f = s.split('=', 1); loc = f.endswith(':local'); S.append((l, patches(f[:-6] if loc else f, (0, 0, 0) if loc else b['o'])))
-    main(a.block, a.out, S, a.z, crop=a.crop)
+    main(a.block, a.out, S, a.z, a.width, crop=a.crop)
