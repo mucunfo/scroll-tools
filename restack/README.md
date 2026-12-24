@@ -95,6 +95,9 @@ bash examples/run_0814.sh        # downloads the fit, the reference and the pred
 It took 13 minutes on two threads of a busy machine (about 500 processor seconds) and 1.1 GB of memory, after the download. It ends with 13.3% before and 27.7%
 after; the table (13.3% and 27.9%) was made with the development version of the ruler, which also drops sharply creased nodes of the reference.
 
+A one-grid fit works the same way: the command run on 96 slices of PHercParis4 (16640 to 16736, those rows cut out of the published grid) took 8 minutes and 2.2 GB, went from
+71.9% to 84.4%, and left every node outside the band exactly where it was. A whole scroll in one go has not been run.
+
 ## Output
 
 | file | what it holds |
