@@ -63,8 +63,10 @@ def load(path, z0, z1, axis=None, margin=60, node_step=10., scale=1.):
         with np.errstate(all='ignore'): n = np.maximum(k.sum(0), 1); m = np.where(k, g['psi'], 0).sum(0) / n
         has = np.flatnonzero(k.any(0)); m = np.interp(np.arange(len(m)), has, m[has]); m = m if m[-1] > m[0] else -m; cut = [0] + [int(np.searchsorted(np.maximum.accumulate(m), t)) for t in range(int(np.floor(m[0])) + 1, int(np.floor(m[-1])) + 1)] + [len(m)]; cut = np.unique(cut); parts = []
         for a, b in zip(cut[:-1], cut[1:]):
-            l, h = max(0, a - 24), min(len(m), b + 24); q = dict(g); q.update({v: g[v][:, l:h] for v in ('P', 'ok', 't', 'psi')}); q['c0'] = g['c0'] + l; q['core'] = (a - l, b - l); parts.append(q) if q['ok'].any() else None
-        grids = parts
+            l, h = max(0, a - 24), min(len(m), b + 24); r = np.flatnonzero(g['ok'][:, l:h].any(1))
+            if not len(r): continue
+            u, d = max(0, r[0] - 2), r[-1] + 3; q = dict(g); q.update({v: g[v][u:d, l:h].copy() for v in ('P', 'ok', 't', 'psi')}); q['r0'] = g['r0'] + u; q['c0'] = g['c0'] + l; q['core'] = (a - l, b - l); parts.append(q)      # rows of this turn only: in a tilted grid the band is a narrow diagonal
+        grids = parts; del g
     else:
         votes = []
         for a, b in zip(grids[:-1], grids[1:]):
