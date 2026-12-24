@@ -8,7 +8,7 @@ OUT         sheets/NAME/{x,y,z,confidence}.tif + meta.json, index.csv, index.jso
 
 Stop it at any time and run the same command again: it goes on from the last finished block.
 """
-import argparse, csv, ctypes, json, os, re, resource, shlex, shutil, subprocess, sys, threading, time, urllib.request
+import argparse, csv, ctypes, json, os, re, resource, shutil, subprocess, sys, threading, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -169,18 +169,19 @@ def main(argv=None):
         if s: u, v = s.split(':'); box[k] = [max(0, int(u or 0)), min(vol.shape[k], int(v or vol.shape[k]))]
     um = a.um or voxel_size(a.prediction, a.level)
     if not um: p.error('voxel size unknown: give --um')
-    work = f'{a.out}/work'; os.makedirs(work, exist_ok=True); axis = read_axis(a.umbilicus, a.umbilicus_scale) if a.umbilicus else np.zeros((0, 3)); nt = 9; b1 = dict(prediction=a.prediction, level=a.level, threshold=a.threshold, box=box, block=BLOCK); b2 = dict(solve={k: v for k, v in SOLVE.items() if k != 'threads'}, axis=axis.tolist()); b3 = dict(flat=FLAT, min_area=a.min_area, um=um); f = f'{work}/run.json'
+    work = f'{a.out}/work'; os.makedirs(work, exist_ok=True); axis = read_axis(a.umbilicus, a.umbilicus_scale) if a.umbilicus else np.zeros((0, 3)); nt = 9; b1 = dict(prediction=a.prediction, level=a.level, threshold=a.threshold, box=box, block=BLOCK); join = ('conf', 'touch', 'face'); b2 = dict(solve={k: v for k, v in SOLVE.items() if k != 'threads' and k not in join}, axis=axis.tolist()); bj = {k: SOLVE[k] for k in join}; b3 = dict(flat=FLAT, min_area=a.min_area, um=um); f = f'{work}/run.json'
     old = load(f) if os.path.isfile(f) else None
     if old and old['input'] != json.loads(json.dumps(b1)): p.error(f'{work} belongs to a run with other input or block parameters; use another OUT or delete it')
     if old and old['solve'] != json.loads(json.dumps(b2)): subprocess.run(['rm', '-rf', f'{work}/solve', f'{work}/export'], check=True)
+    elif old and old.get('join') != bj: subprocess.run(['rm', '-rf', f'{work}/solve/solution.bin', f'{work}/export'], check=True)   # the winding numbers stay
     elif old and old['export'] != json.loads(json.dumps(b3)): subprocess.run(['rm', '-rf', f'{work}/export'], check=True)
-    save(f, dict(input=b1, solve=b2, export=b3)); t0 = time.time(); c0 = time.process_time(); say(f'{a.prediction.split("/")[-1]}  box zyx {box}  {um:g} um  {a.threads} threads')
+    save(f, dict(input=b1, solve=b2, join=bj, export=b3)); t0 = time.time(); c0 = time.process_time(); say(f'{a.prediction.split("/")[-1]}  box zyx {box}  {um:g} um  {a.threads} threads')
     blocks = stage_blocks(vol, work, box, nt, a.threads)
     if not blocks: raise SystemExit('nothing in this box')
     link = stage_links(work, blocks, a.threads); say(f'links done, {time.time() - t0:.0f} s'); sol = f'{work}/solve/solution.bin'
     if not os.path.isfile(sol):
         os.makedirs(f'{work}/solve', exist_ok=True)
-        SOLVE['threads'] = a.threads; info = (ctypes.c_double * 8)(); q = np.ascontiguousarray(axis, np.float64); call(LIB.sheets_solve, '\n'.join(blocks).encode(), '\n'.join(link).encode(), doubles(SOLVE.values()), len(q), q.ctypes.data_as(ctypes.c_void_p), (sol + '.tmp').encode(), None, info); os.replace(sol + '.tmp', sol); subprocess.run(f'rm -f {shlex.quote(sol)}.tmp.*', shell=True)
+        SOLVE['threads'] = a.threads; info = (ctypes.c_double * 8)(); q = np.ascontiguousarray(axis, np.float64); call(LIB.sheets_solve, '\n'.join(blocks).encode(), '\n'.join(link).encode(), doubles(SOLVE.values()), len(q), q.ctypes.data_as(ctypes.c_void_p), (sol + '.tmp').encode(), None, info); os.replace(sol + '.tmp', sol)
         say(f'{int(info[0])} atoms, handedness {int(info[1]):+d}, {100 * info[2]:.1f} % of the evidence kept, sheet spacing {info[3] * um:.0f} um, {time.time() - t0:.0f} s, peak memory {peak():.2f} GB')
     idx = stage_export(work, a.out, blocks, box, um, a.min_area, a.threads); A = [r['area_cm2'] for r in idx]; say(f'{len(idx)} sheets, {sum(A):.1f} cm2, largest {max(A, default=0):.1f} cm2, {sum(x >= 4 for x in A)} of 4 cm2 or more | {time.time() - t0:.0f} s, {time.process_time() - c0:.0f} processor s, peak memory {peak():.2f} GB')
     save(f'{a.out}/cost.json', dict(seconds=time.time() - t0, processor_seconds=time.process_time() - c0, peak_gb=peak(), bytes_read=vol.stats['bytes'], threads=a.threads))

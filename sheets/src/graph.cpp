@@ -20,12 +20,20 @@
 #include <numeric>
 #include <queue>
 #include <thread>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 using namespace std;
 
 static void parallel(size_t n, int threads, const function<void(size_t)>& f) {
     atomic<size_t> next{0}; string err; mutex m; vector<thread> t;
     auto run = [&] { for (size_t i; (i = next++) < n;) try { f(i); } catch (const exception& e) { lock_guard<mutex> l(m); err = e.what(); next = n; } };
     for (int k = 1; k < threads; k++) t.emplace_back(run); run(); for (auto& x : t) x.join(); if (!err.empty()) throw runtime_error(err);
+}
+static void give_back() {   // glibc keeps freed memory unless told otherwise
+#ifdef __GLIBC__
+    malloc_trim(0);
+#endif
 }
 static vector<string> lines(const char* p) { vector<string> f; string l; for (; *p; p++) if (*p == '\n') { if (!l.empty()) f.push_back(l); l.clear(); } else l += *p; if (!l.empty()) f.push_back(l); return f; }
 
@@ -263,18 +271,25 @@ struct Scroll {
     // Normals of the whole scroll made consistent; + is the side that looks away from the axis. First along the papyrus: contacts that line up keep
     // the side, and carry it around folds. Then from sheet to sheet: neighbours look the same way, except where a scroll was pressed flat and faces
     // itself along its core or a fold. All votes there fail together, so any two sheets have one voice, however large the place where they meet.
+    // One layer of blocks at a time, then the layers with each other by the same rule, so that the memory does not grow with the length of the scroll.
     void orient(const vector<float>& out) {
-        const size_t B = S.file.size(); struct Al { float same, stack; u32 a, b; }; vector<u32> comp(n), first(B + 1, 0); vector<u8> par(n); vector<vector<Al>> rest(B);
+        const size_t B = S.file.size(); struct Al { float same, stack; u32 a, b; }; vector<u32> comp(n), first(B + 1, 0); vector<u8> par(n);
+        auto sided = [&](size_t b) { vector<Al> v; for (auto& x : read_links(link[b])) if (x.align != 0 && !dead[x.a] && !dead[x.b]) { float t = x.align / (x.same + x.up + x.down); v.push_back({x.same * t, (x.up + x.down) * t, x.a, x.b}); } return v; };
         parallel(B, P.threads, [&](size_t b) {
-            auto e = read_links(link[b]); const u32 o = S.base[b], m = S.base[b + 1] - o; vector<Al> v; for (auto& x : e) if (x.align != 0 && !dead[x.a] && !dead[x.b]) { float t = x.align / (x.same + x.up + x.down); Al l = {x.same * t, (x.up + x.down) * t, x.a, x.b}; if (x.a >= o && x.b < o + m && x.same > 0) v.push_back(l); rest[b].push_back(l); }
+            const u32 o = S.base[b], m = S.base[b + 1] - o; vector<Al> v; for (auto& x : sided(b)) if (x.a >= o && x.b < o + m && x.same != 0) v.push_back(x);
             sort(v.begin(), v.end(), [](const Al& x, const Al& y) { return fabsf(x.same) != fabsf(y.same) ? fabsf(x.same) > fabsf(y.same) : x.a != y.a ? x.a < y.a : x.b < y.b; }); Uf uf(m); vector<u32> size(m, 1), id(m); u32 k = 0;
             for (auto& x : v) { int p, q; u32 a = uf.find(x.a - o, p), c = uf.find(x.b - o, q); if (a != c && size[a] + size[c] <= 40) { uf.p[c] = a; uf.s[c] = p ^ q ^ (x.same < 0); size[a] += size[c]; } }
             for (u32 i = 0; i < m; i++) if (uf.p[i] == i) id[i] = k++; first[b + 1] = k; for (u32 i = 0; i < m; i++) { int p; comp[o + i] = id[uf.find(i, p)]; par[o + i] = p; } });
         for (size_t b = 0; b < B; b++) { first[b + 1] += first[b]; for (u32 i = S.base[b]; i < S.base[b + 1]; i++) comp[i] += first[b]; } u32 N = first[B];
-        auto votes = [&](int stage) { vector<Rel> r; for (size_t b = 0; b < B; b++) { vector<Rel> v; for (auto& x : rest[b]) { u32 a = comp[x.a], c = comp[x.b]; if (a != c) for (int k = 0; k <= stage; k++) { float w = k ? x.stack : x.same; if (w == 0) continue; i32 z = lrintf(64 * fabsf(w)); v.push_back(vote_of(a, c, (par[x.a] ^ par[x.b] ^ (w < 0)) + 2 * k, z, z)); v.back().d = ((v.back().d & 1) | 2 * k); } } tidy(v); r.insert(r.end(), v.begin(), v.end()); } tidy(r); for (auto& x : r) if (x.d > 1) { x.d &= 1; x.lo = x.hi = min(x.lo, 64 * 30); } if (stage) tidy(r); return r; };
-        auto apply = [&](const vector<i32>& s, const vector<u32>& g) { for (u32 i = 0; i < n; i++) { par[i] ^= s[comp[i]]; comp[i] = g[comp[i]]; } };
-        { vector<u32> g; auto s = greedy(N, votes(0), 1, 0.8f, true, 6, &g); apply(s, g); }
-        auto r = votes(1); { vector<u32> g; auto s = greedy(N, r, 1, 0.6f, true, -1e9f, &g); apply(s, g); }
+        // votes between the groups of the blocks [lo, hi): along the papyrus, and in stage 1 also from sheet to sheet
+        auto votes = [&](int stage, size_t lo, size_t hi) {
+            const u32 from = S.base[lo], to = S.base[hi]; vector<vector<Rel>> part(hi - lo); parallel(hi - lo, P.threads, [&](size_t i) { auto& v = part[i]; for (auto& x : sided(lo + i)) { if (min(x.a, x.b) < from || max(x.a, x.b) >= to) continue; u32 a = comp[x.a], c = comp[x.b]; if (a != c) for (int k = 0; k <= stage; k++) { float w = k ? x.stack : x.same; if (w == 0) continue; i32 z = lrintf(64 * fabsf(w)); v.push_back(vote_of(a, c, (par[x.a] ^ par[x.b] ^ (w < 0)) + 2 * k, z, z)); v.back().d = ((v.back().d & 1) | 2 * k); } } tidy(v); v.shrink_to_fit(); });
+            vector<Rel> r; for (auto& v : part) { r.insert(r.end(), v.begin(), v.end()); vector<Rel>().swap(v); } tidy(r); for (auto& x : r) if (x.d > 1) { x.d &= 1; x.lo = x.hi = min(x.lo, 64 * 30); } if (stage) tidy(r); return r; };
+        auto join = [&](int stage, size_t lo, size_t hi, float rho, float least) {   // only groups with a vote take part; a joined group keeps the number of one of its members
+            auto r = votes(stage, lo, hi); vector<u32> id; for (auto& x : r) { id.push_back(x.a); id.push_back(x.b); } sort(id.begin(), id.end()); id.erase(unique(id.begin(), id.end()), id.end()); id.shrink_to_fit(); auto at = [&](u32 c) { return (u32)(lower_bound(id.begin(), id.end(), c) - id.begin()); };
+            for (auto& x : r) { x.a = at(x.a); x.b = at(x.b); } vector<u32> g; auto s = greedy(id.size(), r, 1, rho, true, least, &g); vector<Rel>().swap(r);
+            parallel(hi - lo, P.threads, [&](size_t i) { for (u32 j = S.base[lo + i]; j < S.base[lo + i + 1]; j++) { u32 k = at(comp[j]); if (k < id.size() && id[k] == comp[j]) { par[j] ^= s[k]; comp[j] = id[g[k]]; } } }); };
+        for (auto& l : layer) { join(0, l.lo, l.hi, 0.8f, 6); join(1, l.lo, l.hi, 0.6f, -1e9f); give_back(); } if (layer.size() > 1) join(1, 0, B, 0.6f, -1e9f);
         vector<double> sum(N, 0); for (u32 i = 0; i < n; i++) sum[comp[i]] += par[i] ? -out[i] : out[i]; for (u32 i = 0; i < n; i++) sig[i] = (sum[comp[i]] < 0) ^ par[i] ? -1 : 1;
     }
     // votes among the nodes of the window [lo, hi) of blocks; run > 0: disturbed
@@ -334,7 +349,7 @@ struct Scroll {
         for (bool last = false; !last; l++) {
             u32 top = min(l + 1, L - 1); last = top == L - 1; auto r = range(l); size_t m = r.second - r.first; vector<u8> buf(m * (4 + R)); string f = name(l);
             if (get(f, buf.data(), buf.size())) { memcpy(&W[r.first], buf.data(), 4 * m); memcpy(mark.data() + (size_t)r.first * R, buf.data() + 4 * m, m * R); continue; }
-            window(P.spin, l, top, last ? top : l, l > 0, R, true, f); memcpy(buf.data(), &W[r.first], 4 * m); memcpy(buf.data() + 4 * m, mark.data() + (size_t)r.first * R, m * R); put(f, buf.data(), buf.size()); remove((f + ".base").c_str()); for (u32 k = 0; k < R; k++) remove((f + ".run" + to_string(k)).c_str());
+            give_back(); window(P.spin, l, top, last ? top : l, l > 0, R, true, f); memcpy(buf.data(), &W[r.first], 4 * m); memcpy(buf.data() + 4 * m, mark.data() + (size_t)r.first * R, m * R); put(f, buf.data(), buf.size()); remove((f + ".base").c_str()); for (u32 k = 0; k < R; k++) remove((f + ".run" + to_string(k)).c_str());
         }
         balance(P.spin, 0, S.file.size());
     }
@@ -347,25 +362,27 @@ struct Scroll {
     }
     // atoms -> sheets: consistent contacts between atoms that agree with their surroundings
     void sheets(const string& out, double* info) {
-        vector<float> ok(n, 0), all(n, 0); const int spin = P.spin; size_t B = S.file.size(); Uf uf(n);
+        const int spin = P.spin; const size_t B = S.file.size(); vector<i32>().swap(off); vector<u8>().swap(calm); conf.resize(n); { vector<float> ok(n, 0), all(n, 0);
         for (size_t b = 0; b < B; b++) for (auto& x : read_links(link[b])) { if (dead[x.a] || dead[x.b]) continue; auto q = weigh(x, th[x.a], th[x.b], sig[x.a], spin, S.pitch, P); i32 D = W[x.b] - W[x.a]; for (int k = 0; k < 3; k++) for (u32 j : {x.a, x.b}) { all[j] += q.lo[k] + q.hi[k]; ok[j] += (D >= q.d[k] ? q.lo[k] : 0) + (D <= q.d[k] ? q.hi[k] : 0); } }
-        conf.resize(n); for (u32 i = 0; i < n; i++) conf[i] = all[i] > 0 ? (u8)lrintf(255 * ok[i] / all[i]) : 0; const int cm = lrintf(255 * P.conf), tm = lrintf(64 * P.touch);
+        for (u32 i = 0; i < n; i++) conf[i] = all[i] > 0 ? (u8)lrintf(255 * ok[i] / all[i]) : 0; } Uf uf(n); const int cm = lrintf(255 * P.conf), tm = lrintf(64 * P.touch);
         // Strongest contact first. Two atoms that lie face to face although the solution puts them on the same winding, or in the wrong order, never
         // end up in one sheet, so no sheet can pass in front of itself without its winding number having moved on.
-        struct Join { float w; u32 a, b; }; vector<Join> jo; vector<vector<u32>> foe(n);
+        struct Join { float w; u32 a, b; }; vector<Join> jo; vector<pair<u32, u32>> foe;
         for (size_t b = 0; b < B; b++) for (auto& x : read_links(link[b])) {
             if (conf[x.a] < cm || conf[x.b] < cm) continue; auto q = weigh(x, th[x.a], th[x.b], sig[x.a], spin, S.pitch, P); i32 D = W[x.b] - W[x.a] - q.d[0]; if (!D && q.lo[0] >= tm && together(x.a, x.b)) { jo.push_back({x.same, x.a, x.b}); continue; }
-            float over = D * sig[x.a] <= 0 ? x.up : 0, under = D * sig[x.a] >= 0 ? x.down : 0; if (P.face > 0 && max(over, under) >= P.face && max(over, under) > x.same) { foe[x.a].push_back(x.b); foe[x.b].push_back(x.a); }
+            float over = D * sig[x.a] <= 0 ? x.up : 0, under = D * sig[x.a] >= 0 ? x.down : 0; if (P.face > 0 && max(over, under) >= P.face && max(over, under) > x.same) { foe.push_back({x.a, x.b}); foe.push_back({x.b, x.a}); }
         }
         sort(jo.begin(), jo.end(), [](const Join& x, const Join& y) { return x.w != y.w ? x.w > y.w : x.a != y.a ? x.a < y.a : x.b < y.b; }); size_t refused = 0;
-        for (auto& f : foe) { sort(f.begin(), f.end()); f.erase(unique(f.begin(), f.end()), f.end()); }
+        vector<i8>().swap(mark); sort(foe.begin(), foe.end()); foe.erase(unique(foe.begin(), foe.end()), foe.end()); const u32 none = 0xffffffffu; vector<u32> head(n, none), tail(n, none), count(n, 0), next(foe.size(), none);   // the foes of a sheet: a chain through `foe`
+        for (u32 i = 0; i < foe.size(); i++) { u32 a = foe[i].first; if (head[a] == none) head[a] = i; else next[tail[a]] = i; tail[a] = i; count[a]++; }
         for (auto& j : jo) {
-            u32 a = uf.root(j.a), c = uf.root(j.b); if (a == c) continue; if (foe[a].size() < foe[c].size()) swap(a, c);
-            if (any_of(foe[c].begin(), foe[c].end(), [&](u32 f) { return uf.root(f) == a; })) { refused++; continue; }
-            u32 r = min(a, c), o = max(a, c); uf.p[o] = r; if (r != a) foe[r].swap(foe[a]); foe[r].insert(foe[r].end(), foe[o].begin(), foe[o].end()); vector<u32>().swap(foe[o]);
+            u32 a = uf.root(j.a), c = uf.root(j.b); if (a == c) continue; if (count[a] < count[c]) swap(a, c);
+            bool face = false; for (u32 i = head[c]; i != none && !face; i = next[i]) face = uf.root(foe[i].second) == a; if (face) { refused++; continue; }
+            u32 r = min(a, c), o = max(a, c); uf.p[o] = r; if (head[o] == none) continue; if (head[r] == none) head[r] = head[o]; else next[tail[r]] = head[o]; tail[r] = tail[o]; count[r] += count[o];
         }
+        vector<pair<u32, u32>>().swap(foe); for (auto v : {&head, &tail, &count, &next}) vector<u32>().swap(*v);
         if (getenv("SHEETS_VERBOSE")) fprintf(stderr, "%zu contacts, %zu refused\n", jo.size(), refused);
-        vector<double> ar(n, 0); for (u32 i = 0; i < n; i++) if (conf[i] >= cm) ar[uf.root(i)] += area[i]; vector<u32> id; for (u32 i = 0; i < n; i++) if (ar[i] >= 2000) id.push_back(i); sort(id.begin(), id.end(), [&](u32 a, u32 b) { return ar[a] != ar[b] ? ar[a] > ar[b] : a < b; }); vector<u32> no(n, 0xffffffffu); for (u32 i = 0; i < id.size(); i++) no[id[i]] = i;
+        vector<u32> id, no(n, 0xffffffffu); { vector<double> ar(n, 0); for (u32 i = 0; i < n; i++) if (conf[i] >= cm) ar[uf.root(i)] += area[i]; for (u32 i = 0; i < n; i++) if (ar[i] >= 2000) id.push_back(i); sort(id.begin(), id.end(), [&](u32 a, u32 b) { return ar[a] != ar[b] ? ar[a] > ar[b] : a < b; }); } for (u32 i = 0; i < id.size(); i++) no[id[i]] = i;
         vector<u32> sh(n, 0xffffffffu), start(id.size() + 1, 0); for (u32 i = 0; i < n; i++) if (conf[i] >= cm) { sh[i] = no[uf.root(i)]; if (sh[i] != 0xffffffffu) start[sh[i] + 1]++; } for (size_t i = 0; i < id.size(); i++) start[i + 1] += start[i]; auto o = start; vector<u32> at(start.back()); for (u32 i = 0; i < n; i++) if (sh[i] != 0xffffffffu) at[o[sh[i]]++] = i;
         // which sheet lies on which: votes between their atoms
         map<pair<u32, u32>, array<double, 2>> st; for (size_t b = 0; b < B; b++) for (auto& x : read_links(link[b])) { u32 a = sh[x.a], c = sh[x.b]; if (a == 0xffffffffu || c == 0xffffffffu || a == c) continue; double up = sig[x.a] > 0 ? x.up : x.down, dn = sig[x.a] > 0 ? x.down : x.up; if (a > c) { swap(a, c); swap(up, dn); } if (up + dn > 0) { auto& s = st[{a, c}]; s[0] += up; s[1] += dn; } }
@@ -382,7 +399,7 @@ extern "C" int sheets_link(const char* blocks, u32 b, const char* out, char* err
 extern "C" int sheets_solve(const char* blocks, const char* links, const double* p, int naxis, const double* ax, const char* out, const char* dump, double* info, char* err, int nerr) {
     try {
         Scroll X; X.S.open(lines(blocks)); X.link = lines(links); X.P = {(int)p[0], (float)p[1], (float)p[2], (float)p[3], (float)p[4], (int)p[5], (float)p[6], (float)p[7], (float)p[8], (float)p[9], (int)p[10], (int)p[11], (float)p[12], (int)p[13], (float)p[14], (float)p[15], (float)p[16], (float)p[17]}; if (X.link.size() != X.S.file.size()) throw runtime_error("block and link lists differ");
-        for (int i = 0; i < naxis; i++) { X.axis.z.push_back(ax[3 * i]); X.axis.y.push_back(ax[3 * i + 1]); X.axis.x.push_back(ax[3 * i + 2]); } X.find_layers(); X.read_atoms(naxis == 0); X.crumbs(5, 400); X.solve(out); X.sheets(out, info);
+        for (int i = 0; i < naxis; i++) { X.axis.z.push_back(ax[3 * i]); X.axis.y.push_back(ax[3 * i + 1]); X.axis.x.push_back(ax[3 * i + 2]); } X.find_layers(); X.read_atoms(naxis == 0); X.crumbs(5, 400); give_back(); X.solve(out); give_back(); X.sheets(out, info);
         info[0] = X.n; info[1] = X.P.spin; info[2] = X.kept / max(1., X.kept + X.lost); info[3] = X.S.pitch;
         if (dump && *dump) { File o(dump, "wb"); u32 n = X.n, na = X.axis.z.size(); i32 sp = X.P.spin; o.write(&n, 1); o.write(&na, 1); o.write(&sp, 1); o.vec(X.axis.z); o.vec(X.axis.y); o.vec(X.axis.x); o.vec(X.S.base); o.vec(X.sig); o.vec(X.th); o.vec(X.W); o.vec(X.conf); o.vec(X.node); o.close(); } return 0;
     } catch (const exception& e) { snprintf(err, nerr, "%s", e.what()); return 1; }

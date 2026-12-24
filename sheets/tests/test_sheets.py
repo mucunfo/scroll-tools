@@ -90,6 +90,8 @@ class Spiral(unittest.TestCase):
 
     def test_other_settings_leave_nothing_behind(self):
         self.run_cli('two', 2); os.mkdir(self.d + '/two/sheets/s00999'); subprocess.run([*self.command('two', 2), '--step', '14'], check=True, stdout=subprocess.DEVNULL)
+        steps = sorted(pathlib.Path(self.d, 'two/work/solve').glob('*.step*')); self.assertTrue(steps); at = [p.stat().st_mtime_ns for p in steps]
+        subprocess.run([*self.command('two', 2), '--step', '14', '--set', 'touch=8'], check=True, stdout=subprocess.DEVNULL); self.assertEqual(at, [p.stat().st_mtime_ns for p in steps])   # only joined again, not solved again
         s = json.loads(pathlib.Path(self.d, 'two/index.json').read_text())['sheets']; self.assertEqual(sorted(e['name'] for e in s), sorted(os.listdir(self.d + '/two/sheets')))
 
     def test_threads(self): self.run_cli('four', 4); self.assertEqual(digest(self.d + '/one'), digest(self.d + '/four'))
