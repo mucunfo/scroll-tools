@@ -81,12 +81,16 @@ class Spiral(unittest.TestCase):
             t = np.arctan2(y - CENTRE[0] - 6 * np.sin(z / 40), (x - CENTRE[1]) * 1.12); W = np.rint(winding(z, y, x)); u = np.where(ok, W * 2 * np.pi - HAND * t, np.nan); base = []
             for a, b, m in ((u[:, 1:], u[:, :-1], ok[:, 1:] & ok[:, :-1]), (u[1:], u[:-1], ok[1:] & ok[:-1])): base.append(np.abs(a - b)[m])
             j = np.concatenate(base); wrong += (j > np.pi).sum(); total += len(j); area += float(r['area_cm2'])
-        self.assertLess(wrong / total, 0.001); truth = (self.V > 0).sum() / 5.2 * (9.362e-4) ** 2; self.assertGreater(area / truth, 0.75); self.assertGreater(float(rows[0]['area_cm2']), 0.8)
+        self.assertLess(wrong / total, 0.001); truth = (self.V > 0).sum() / 5.2 * (9.362e-4) ** 2; self.assertGreater(area / truth, 0.75); self.assertGreater(float(rows[0]['area_cm2']), 1.2)
 
     def test_index(self):
         r = json.loads(pathlib.Path(self.d, 'one/index.json').read_text()); s = {e['name']: e for e in r['sheets']}; self.assertEqual(sorted(s), sorted(os.listdir(self.d + '/one/sheets')))
         for e in r['sheets']:
             for o in e['outside']: self.assertIn(e['name'], [i['sheet'] for i in s[o['sheet']]['inside']])
+
+    def test_other_settings_leave_nothing_behind(self):
+        self.run_cli('two', 2); os.mkdir(self.d + '/two/sheets/s00999'); subprocess.run([*self.command('two', 2), '--step', '14'], check=True, stdout=subprocess.DEVNULL)
+        s = json.loads(pathlib.Path(self.d, 'two/index.json').read_text())['sheets']; self.assertEqual(sorted(e['name'] for e in s), sorted(os.listdir(self.d + '/two/sheets')))
 
     def test_threads(self): self.run_cli('four', 4); self.assertEqual(digest(self.d + '/one'), digest(self.d + '/four'))
 

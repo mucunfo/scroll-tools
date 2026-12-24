@@ -8,7 +8,7 @@ OUT         sheets/NAME/{x,y,z,confidence}.tif + meta.json, index.csv, index.jso
 
 Stop it at any time and run the same command again: it goes on from the last finished block.
 """
-import argparse, csv, ctypes, json, os, re, resource, shlex, subprocess, sys, threading, time, urllib.request
+import argparse, csv, ctypes, json, os, re, resource, shlex, shutil, subprocess, sys, threading, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -135,6 +135,8 @@ def stage_export(work, out, blocks, box, um, min_cm2, threads):
         r = rows[i]; w = wind[start[i]:start[i + 1]]; v = np.bincount(w - w.min()); big = lambda q: sorted(q, key=lambda e: -e['overlap_cm2'])
         idx.append(dict(name=name[i], area_cm2=round(r['area'] * k2, 4), confidence=round(r['confidence'], 4), winding=int(v.argmax() + w.min()), rows=int(r['rows']), cols=int(r['cols']), stretch_median=round(r['stretch'], 4), stretch_p95=round(r['stretch95'], 4),
                         bbox_xyz=[[round(r[k], 1) for k in ('x0', 'y0', 'z0')], [round(r[k], 1) for k in ('x1', 'y1', 'z1')]], outside=big(on[i]), inside=big(under[i])))
+    for d in os.listdir(f'{out}/sheets'):                            # left by an earlier run with other settings
+        if re.fullmatch(r's\d{5}', d) and d not in name.values(): shutil.rmtree(f'{out}/sheets/{d}')
     save(f'{out}/index.json', dict(voxel_um=um, axis_zyx=np.round(ax, 1).tolist(), handedness=spin, sheets=idx), 1)
     with open(f'{out}/index.csv', 'w', newline='') as c:
         w = csv.writer(c); w.writerow(['name', 'area_cm2', 'confidence', 'winding', 'rows', 'cols', 'stretch_median', 'z_min', 'z_max', 'next_sheet_outside', 'next_sheet_inside'])
