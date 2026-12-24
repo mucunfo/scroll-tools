@@ -1,5 +1,5 @@
 """the whole scroll as a chain of overlapping bands, each solved over the full cross-section"""
-import csv, json, os, shutil, tempfile, time
+import csv, json, os, shutil, time
 import numpy as np, tifffile
 from scipy import ndimage as ni
 from . import core as C, fit as F, io
@@ -28,7 +28,7 @@ def main(a):
     else:
         for _, d in src: z = io.read_z(d) * a.scale; z = z[z > 0]; zz += [z.min(), z.max()] if len(z) else []
         z0, z1 = int(min(zz)), int(max(zz)) + 1
-    vol = io.Zarr(a.pred); read = vol.read; B = bands(z0, z1, a.band, a.overlap, a.skip_z); C.log(f'{len(src)} grid(s), slices {z0}..{z1}, {len(B)} band(s): {[(p, q) for p, q, _ in B]}'); os.makedirs(a.out, exist_ok=True); done, prev = {}, None; stats = []; tmp = tempfile.mkdtemp(prefix='.parts_', dir=a.out)
+    vol = io.Zarr(a.pred); read = vol.read; B = bands(z0, z1, a.band, a.overlap, a.skip_z); C.log(f'{len(src)} grid(s), slices {z0}..{z1}, {len(B)} band(s): {[(p, q) for p, q, _ in B]}'); os.makedirs(a.out, exist_ok=True); done, prev = {}, None; stats = []; tmp = f'{a.out}/.parts'; shutil.rmtree(tmp, ignore_errors=True); os.makedirs(tmp)      # left behind by a run that was stopped
     for i, (p, q, fresh) in enumerate(B):
         t = time.time(); fit = F.load(a.fit, p, q, axis, scale=a.scale); C.log(f'band {i + 1}/{len(B)}, z {p}..{q}: {len(fit["pos"])} mesh nodes'); S, R = solve_band(read, fit, p, q, o, None if fresh else prev, a.work, a.mode); G = C.seat(S, R, fit, refine=a.refine, offset=a.offset); C.confidence(G, S, R, fit)
         top = B[i + 1][0] if i + 1 < len(B) and not B[i + 1][2] else q; lo = p if fresh else p + a.overlap / 2; hi = q if top == q else q - a.overlap / 2           # rows written by this band
