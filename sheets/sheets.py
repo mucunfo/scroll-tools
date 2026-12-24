@@ -18,7 +18,7 @@ from volume import TILE, Prediction
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Values set on the tuning blocks of bench/PROTOCOL.md. See README.md, "How it works".
 BLOCK = dict(radius=10, cap=100, small=12, support=2, thick=1.7, parallel=0.75, offset=3.0, reach=44.0)
-SOLVE = dict(spin=0, same=1.0, stack=0.25, mu=1.0, rho=0.6, rounds=200, soft=1.3, power=4.0, conf=0.6, touch=6.0, threads=1, runs=6, sigma=0.5, wave=256, next=0.1, face=1.0)
+SOLVE = dict(spin=0, same=1.0, stack=0.25, mu=1.0, rho=0.6, rounds=200, soft=1.3, power=4.0, conf=0.6, touch=6.0, threads=1, runs=6, sigma=0.5, wave=256, next=0.1, face=1.0, tol=0.01)
 FLAT = dict(step=10.0, fill=14.0, spread=2.5, cg=400, rounds=4)
 STACK = np.dtype([('a', '<u4'), ('b', '<u4'), ('up', '<f4'), ('down', '<f4')])
 

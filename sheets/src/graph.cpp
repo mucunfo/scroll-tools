@@ -99,18 +99,23 @@ static Axis find_axis(vector<Probe>& P, double step) {
 }
 
 // The axis proper: in a crushed scroll the guess can miss the innermost turns, and then no winding number is right. Once all normals
-// look outwards, the core is the place that every sheet turns its back on. One place per window of z, chosen together so that it moves little.
+// look outwards, the core is the place that every sheet turns its back on. One place per window of z, chosen together so that it moves little;
+// then moved, at most 90 voxels, to the middle of the space inside the innermost turn.
 static void find_core(Axis& A, vector<Probe>& P) {
     sort(P.begin(), P.end(), by_place); struct Spot { float y, x, s; }; const size_t n = A.z.size(); vector<vector<Spot>> C(n); vector<vector<int>> from(n); vector<vector<float>> sum(n); vector<vector<Probe>> win(n); const double h = n > 1 ? (A.z[n - 1] - A.z[0]) / (n - 1) : 1e9;
-    auto score = [](const vector<Probe>& v, size_t step, float y, float x) { double s = 0, w = 0; for (size_t i = 0; i < v.size(); i += step) { auto& a = v[i]; float dy = a.y - y, dx = a.x - x, q = a.w / (100 + sqrtf(dy * dy + dx * dx)); s += q * max(-1.f, min(1.f, (dy * a.ny + dx * a.nx) / 30)); w += q; } return (float)(s / w); };
+    // The mean over 16 directions, not over the sheets: a place beside the scroll sees many backs too, but only on one side
+    auto score = [](const vector<Probe>& v, size_t step, float y, float x, float reach) {
+        double s[16] = {}, w[16] = {}, all = 0, sum = 0; for (size_t i = 0; i < v.size(); i += step) { auto& a = v[i]; float dy = a.y - y, dx = a.x - x, q = a.w / (50 + sqrtf(dy * dy + dx * dx)); int k = (int)((atan2f(dy, dx) + 3.1415927f) * 2.5464791f) & 15; s[k] += q * max(-1.f, min(1.f, (dy * a.ny + dx * a.nx) / reach)); w[k] += q; all += q; }
+        for (int k = 0; k < 16; k++) sum += s[k] / max(w[k], all / 160); return (float)(sum / 16);
+    };
     for (size_t b = 0; b < n; b++) {
         auto& v = win[b]; for (auto i = lower_bound(P.begin(), P.end(), A.z[b] - h / 2, [](const Probe& p, double z) { return p.z < z; }); i != P.end() && i->z < A.z[b] + h / 2; ++i) v.push_back(*i);
-        float lo[2] = {1e9, 1e9}, hi[2] = {-1e9, -1e9}; for (auto& a : v) { lo[0] = min(lo[0], a.y); hi[0] = max(hi[0], a.y); lo[1] = min(lo[1], a.x); hi[1] = max(hi[1], a.x); } for (float y = lo[0]; y <= hi[0]; y += 64) for (float x = lo[1]; x <= hi[1]; x += 64) C[b].push_back({y, x, score(v, 1 + v.size() / 3000, y, x)});
+        float lo[2] = {1e9, 1e9}, hi[2] = {-1e9, -1e9}; for (auto& a : v) { lo[0] = min(lo[0], a.y); hi[0] = max(hi[0], a.y); lo[1] = min(lo[1], a.x); hi[1] = max(hi[1], a.x); } for (float y = lo[0]; y <= hi[0]; y += 64) for (float x = lo[1]; x <= hi[1]; x += 64) C[b].push_back({y, x, score(v, 1 + v.size() / 3000, y, x, 80)});
         sort(C[b].begin(), C[b].end(), [](const Spot& p, const Spot& q) { return p.s != q.s ? p.s > q.s : p.y != q.y ? p.y < q.y : p.x < q.x; }); if (C[b].size() > 300) C[b].resize(300); sum[b].resize(C[b].size()); from[b].assign(C[b].size(), 0);
         for (size_t i = 0; i < C[b].size(); i++) { float m = b ? -1e9 : 0; if (b) for (size_t j = 0; j < C[b - 1].size(); j++) { float t = sum[b - 1][j] - 2e-4f * hypotf(C[b][i].y - C[b - 1][j].y, C[b][i].x - C[b - 1][j].x); if (t > m) { m = t; from[b][i] = j; } } sum[b][i] = m + C[b][i].s; }
     }
     int k = max_element(sum[n - 1].begin(), sum[n - 1].end()) - sum[n - 1].begin(); for (size_t b = n; b--;) {
-        Spot c = C[b][k]; k = from[b][k]; for (float s = 24; s > 2; s /= 2) { Spot o = c; o.s = -2; for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) { float t = score(win[b], 1 + win[b].size() / 20000, c.y + i * s, c.x + j * s); if (t > o.s) o = {c.y + i * s, c.x + j * s, t}; } c = o; } A.y[b] = c.y; A.x[b] = c.x;
+        Spot c = C[b][k]; k = from[b][k]; for (float s = 24; s > 2; s /= 2) { Spot o = c; o.s = -2; for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) { float t = score(win[b], 1 + win[b].size() / 20000, c.y + i * s, c.x + j * s, 150); if (t > o.s) o = {c.y + i * s, c.x + j * s, t}; } c = o; } A.y[b] = c.y; A.x[b] = c.x;
         if (getenv("SHEETS_VERBOSE")) fprintf(stderr, "axis z %.0f: y %.0f x %.0f, %.3f of the sheets look away from it\n", A.z[b], c.y, c.x, c.s);
     }
 }
@@ -143,8 +148,10 @@ static void vote(Vote& v, int d, float w) {
 static float best(const Vote& v, int& d, float& others) { int b = 0; float s = v.rest; for (int i = 0; i < 4; i++) { s += v.w[i]; if (v.w[i] > v.w[b] || (v.w[i] == v.w[b] && v.w[i] > 0 && v.d[i] < v.d[b])) b = i; } d = v.d[b]; others = s - v.w[b]; return v.w[b]; }
 
 
-// Greedy start: always join the two groups whose offset is surest; votes of joined groups add up
-static vector<i32> greedy(u32 n, const vector<Rel>& rel, float mu, float rho) {
+// Greedy start: always join the two groups whose offset is surest; votes of joined groups add up. With `parity` offsets count modulo 2.
+// It stops at pairs less sure than `least`; `group` receives the group of every node
+static vector<i32> greedy(u32 n, const vector<Rel>& rel, float mu, float rho, bool parity = false, float least = -1e9f, vector<u32>* group = nullptr) {
+    auto wrap = [&](i32 d) { return parity ? d & 1 : d; };
     PairTable T; size_t pairs = 0; for (size_t i = 0; i < rel.size(); i++) pairs += !i || rel[i].a != rel[i - 1].a || rel[i].b != rel[i - 1].b; T.init(pairs + 16); vector<vector<u32>> adj(n);
     struct Q { float m; u32 a, b; bool operator<(const Q& o) const { return m != o.m ? m < o.m : a != o.a ? a > o.a : b > o.b; } }; priority_queue<Q> pq;
     auto score = [&](const Vote& v) { int d; float o, b = best(v, d, o); return b >= rho * (b + o) && b > mu * o ? b - mu * o : b / (b + o) - 2; };   // contradictory pairs wait until everything else is done
@@ -153,23 +160,25 @@ static vector<i32> greedy(u32 n, const vector<Rel>& rel, float mu, float rho) {
     auto find = [&](u32 x, i32& p) { u32 r = x; i32 q = 0; while (pa[r] != r) { q += pot[r]; r = pa[r]; } p = q; while (pa[x] != r && x != r) { u32 nx = pa[x]; i32 k = q - pot[x]; pa[x] = r; pot[x] = q; q = k; x = nx; } return r; };
     vector<u32> mark(n, 0xffffffffu);
     while (!pq.empty()) {
-        Q q = pq.top(); pq.pop(); if (pa[q.a] != q.a || pa[q.b] != q.b) continue; auto* p = T.find(q.a, q.b); if (!p || score(p->v) != q.m) continue;
+        Q q = pq.top(); pq.pop(); if (q.m < least) break; if (pa[q.a] != q.a || pa[q.b] != q.b) continue; auto* p = T.find(q.a, q.b); if (!p || score(p->v) != q.m) continue;
         int d; float o; best(p->v, d, o); u32 A = q.a, B = q.b; T.erase(p);   // W[b] - W[a] = d
         if (adj[A].size() < adj[B].size()) { swap(A, B); d = -d; }
         pa[B] = A; pot[B] = d; i32 dummy; vector<u32> lst; lst.swap(adj[B]); mark[A] = B; mark[B] = B;
         for (u32 c0 : lst) {
             u32 C = find(c0, dummy); if (mark[C] == B) continue; mark[C] = B; auto* e = B < C ? T.find(B, C) : T.find(C, B); if (!e) continue; Vote v = e->v; if (B > C) for (auto& x : v.d) x = -x; T.erase(e);   // now W[c] - W[b]
-            auto* g = A < C ? T.get(A, C) : T.get(C, A); int f = A < C ? 1 : -1; for (int i = 0; i < 4; i++) vote(g->v, f * (v.d[i] + d), v.w[i]); g->v.rest += v.rest; adj[A].push_back(C); adj[C].push_back(A); pq.push({score(g->v), min(A, C), max(A, C)});
+            auto* g = A < C ? T.get(A, C) : T.get(C, A); int f = A < C ? 1 : -1; for (int i = 0; i < 4; i++) vote(g->v, wrap(f * (v.d[i] + d)), v.w[i]); g->v.rest += v.rest; adj[A].push_back(C); adj[C].push_back(A); pq.push({score(g->v), min(A, C), max(A, C)});
         }
         mark[A] = 0xffffffffu;
     }
-    vector<i32> W(n); for (u32 i = 0; i < n; i++) find(i, W[i]); return W;
+    vector<i32> W(n); for (u32 i = 0; i < n; i++) { find(i, W[i]); W[i] = wrap(W[i]); } if (group) { group->resize(n); for (u32 i = 0; i < n; i++) { i32 q; (*group)[i] = find(i, q); } } return W;
 }
 
 // Exact descent. The misfit is convex in every difference W[b] - W[a], so when no set of nodes can be moved by one winding with a
-// gain, no better answer exists. The best set to move is a minimum cut.
-static void descend(u32 n, const vector<Rel>& rel, vector<i32>& W, int rounds) {
+// gain, no better answer exists. The best set to move is a minimum cut. The reruns may stop early: after two rounds in a row that
+// gain less than `tol` of the best round.
+static void descend(u32 n, const vector<Rel>& rel, vector<i32>& W, int rounds, double tol = 0) {
     vector<u32> st; for (u32 i = 0; i < rel.size(); i++) if (!i || rel[i].a != rel[i - 1].a || rel[i].b != rel[i - 1].b) st.push_back(i); st.push_back(rel.size()); vector<MinCut::Pair> P(st.size() - 1); vector<MinCut::Big> t; MinCut M;
+    double most = 0; int idle = 0;
     for (int r = 0; r < rounds; r++) {
         const int step = r & 1 ? -1 : 1; t.assign(n, 0); bool any = false;
         for (size_t i = 0; i < P.size(); i++) {
@@ -179,29 +188,30 @@ static void descend(u32 n, const vector<Rel>& rel, vector<i32>& W, int rounds) {
         }
         u32 c = 0; if (any) { M.build(n, P); M.run(t); for (u32 i = 0; i < n; i++) c += M.side(i); }
         if (!c) break;   // to raise a set and to lower the rest is the same: one cut without a gain ends it
-        int k = 1; for (long long last = 0;; k++) {   // the same set may gain from going further: the misfit along k is convex too
+        long long last = 0; int k = 1; for (;; k++) {   // the same set may gain from going further: the misfit along k is convex too
             long long e = 0; for (auto& x : rel) { int s = M.side(x.b) - M.side(x.a); if (s) { i32 D = W[x.b] - W[x.a]; e += cost(x, D + s * step * k) - cost(x, D); } } if (e >= last) { k--; break; } last = e;
         }
         for (u32 i = 0; i < n; i++) if (M.side(i)) W[i] += step * k;
-        if (getenv("SHEETS_VERBOSE") && n > 1000) fprintf(stderr, "  move %+d: %u of %u\n", step * k, c, n);
+        if (getenv("SHEETS_VERBOSE") && n > 1000) fprintf(stderr, "  move %+d: %u of %u, gain %.1f\n", step * k, c, n, -last / 64.);
+        most = max(most, (double)-last); idle = -last < tol * most ? idle + 1 : 0; if (idle == 2) break;
     }
 }
 
 // The same from coarse to fine: atoms joined by the strongest votes that already hold move as one at first, so that whole regions find
 // their winding on a small graph. The last level is always the full graph, so the answer is exact.
-static void settle(u32 n, const vector<Rel>& rel, vector<i32>& W, int rounds, bool fine) {
+static void settle(u32 n, const vector<Rel>& rel, vector<i32>& W, int rounds, bool fine, double tol = 0) {
     vector<u32> ord; ord.reserve(rel.size()); for (u32 i = 0; i < rel.size(); i++) ord.push_back(i); sort(ord.begin(), ord.end(), [&](u32 a, u32 b) { i32 p = min(rel[a].lo, rel[a].hi), q = min(rel[b].lo, rel[b].hi); return p != q ? p > q : a < b; });
     for (u32 cap : {400u, 20u}) {
         if (n < cap * 50) continue; vector<u32> p(n), size(n, 1); iota(p.begin(), p.end(), 0); auto root = [&](u32 x) { while (p[x] != x) x = p[x] = p[p[x]]; return x; };
         for (u32 i : ord) { auto& r = rel[i]; if (min(r.lo, r.hi) < 32 || W[r.b] - W[r.a] != r.d) continue; u32 a = root(r.a), b = root(r.b); if (a == b || size[a] + size[b] > cap) continue; if (a > b) swap(a, b); p[b] = a; size[a] += size[b]; }
         vector<u32> id(n); u32 k = 0; for (u32 i = 0; i < n; i++) if (p[i] == i) id[i] = k++; vector<i32> base(k); for (u32 i = 0; i < n; i++) { u32 r = root(i); if (r == i) base[id[i]] = W[i]; } for (u32 i = 0; i < n; i++) if (p[i] != i) id[i] = id[root(i)];
         vector<Rel> c; for (auto& r : rel) { u32 a = id[r.a], b = id[r.b]; if (a == b) continue; i32 d = r.d - (W[r.b] - base[b]) + (W[r.a] - base[a]); c.push_back(vote_of(a, b, d, r.lo, r.hi)); } tidy(c);
-        auto w = base; if (getenv("SHEETS_VERBOSE")) fprintf(stderr, "  %u pieces\n", k); descend(k, c, w, rounds); for (u32 i = 0; i < n; i++) W[i] += w[id[i]] - base[id[i]];
+        auto w = base; if (getenv("SHEETS_VERBOSE")) fprintf(stderr, "  %u pieces\n", k); descend(k, c, w, rounds, tol); for (u32 i = 0; i < n; i++) W[i] += w[id[i]] - base[id[i]];
     }
-    if (fine) descend(n, rel, W, rounds);
+    if (fine) descend(n, rel, W, rounds, tol);
 }
 
-struct Param { int spin; float same, stack, mu, rho; int rounds; float soft, power, conf, touch; int threads, runs; float sigma; int wave; float next, face; };
+struct Param { int spin; float same, stack, mu, rho; int rounds; float soft, power, conf, touch; int threads, runs; float sigma; int wave; float next, face, tol; };
 
 static float trust(float gap, float pitch, const Param& P) { float r = gap / (pitch * P.soft); return r <= 1 ? 1 : powf(r, -P.power); }   // a gap much wider than usual may hide a sheet that the prediction missed
 
@@ -250,13 +260,22 @@ struct Scroll {
     }
     i32 turn(u32 a, u32 b, int spin) const { return spin * (int)lrintf((th[a] - th[b]) / 6.2831853f); }   // W[b] - W[a] if both lie on one sheet
     void look_out() { vector<float> out(n); parallel(S.file.size(), P.threads, [&](size_t b) { vector<Atom> a; S.atoms(b, a); for (u32 i = 0; i < a.size(); i++) { double cy, cx; axis.at(a[i].c[0], cy, cx); double dy = a[i].c[1] - cy, dx = a[i].c[2] - cx; u32 g = S.base[b] + i; th[g] = atan2(dy, dx); out[g] = a[i].area * (dy * a[i].n[1] + dx * a[i].n[2]) / (sqrt(dy * dy + dx * dx) + 1e-6); } }); orient(out); }
-    // normals of the whole scroll made consistent, surest pairs first; + is the side that looks away from the axis
+    // Normals of the whole scroll made consistent; + is the side that looks away from the axis. First along the papyrus: contacts that line up keep
+    // the side, and carry it around folds. Then from sheet to sheet: neighbours look the same way, except where a scroll was pressed flat and faces
+    // itself along its core or a fold. All votes there fail together, so any two sheets have one voice, however large the place where they meet.
     void orient(const vector<float>& out) {
-        size_t B = S.file.size(); vector<u32> comp(n); vector<u8> par(n); vector<vector<Edge>> rest(B); struct Al { float w; u32 a, b; }; auto surest = [](const Al& x, const Al& y) { return fabsf(x.w) != fabsf(y.w) ? fabsf(x.w) > fabsf(y.w) : x.a != y.a ? x.a < y.a : x.b < y.b; };
-        parallel(B, P.threads, [&](size_t b) { auto e = read_links(link[b]); u32 o = S.base[b], m = S.base[b + 1] - o; vector<Al> v; for (auto& x : e) if (x.align != 0 && x.a >= o && x.b < o + m && !dead[x.a] && !dead[x.b]) v.push_back({x.align, x.a - o, x.b - o}); sort(v.begin(), v.end(), surest); Uf uf(m); for (auto& x : v) { int p, q; u32 a = uf.find(x.a, p), c = uf.find(x.b, q); if (a != c) { uf.p[c] = a; uf.s[c] = p ^ q ^ (x.w < 0); } }
-            for (u32 i = 0; i < m; i++) { int p; comp[o + i] = o + uf.find(i, p); par[o + i] = p; } for (auto& x : e) if (x.align != 0 && !(x.a >= o && x.b < o + m) && !dead[x.a] && !dead[x.b]) rest[b].push_back(x); });
-        map<pair<u32, u32>, double> agg; for (auto& v : rest) for (auto& x : v) { u32 a = comp[x.a], b = comp[x.b]; float w = par[x.a] ^ par[x.b] ? -x.align : x.align; if (a > b) swap(a, b); agg[{a, b}] += w; } vector<Al> v; for (auto& x : agg) v.push_back({(float)x.second, x.first.first, x.first.second}); sort(v.begin(), v.end(), surest);
-        Uf uf(n); for (auto& x : v) { int p, q; u32 a = uf.find(x.a, p), c = uf.find(x.b, q); if (a != c) { uf.p[c] = a; uf.s[c] = p ^ q ^ (x.w < 0); } } vector<double> sum(n, 0); for (u32 i = 0; i < n; i++) { int p; u32 r = uf.find(comp[i], p); sum[r] += p ^ par[i] ? -out[i] : out[i]; } for (u32 i = 0; i < n; i++) { int p; u32 r = uf.find(comp[i], p); sig[i] = (sum[r] < 0) ^ p ^ par[i] ? -1 : 1; }
+        const size_t B = S.file.size(); struct Al { float same, stack; u32 a, b; }; vector<u32> comp(n), first(B + 1, 0); vector<u8> par(n); vector<vector<Al>> rest(B);
+        parallel(B, P.threads, [&](size_t b) {
+            auto e = read_links(link[b]); const u32 o = S.base[b], m = S.base[b + 1] - o; vector<Al> v; for (auto& x : e) if (x.align != 0 && !dead[x.a] && !dead[x.b]) { float t = x.align / (x.same + x.up + x.down); Al l = {x.same * t, (x.up + x.down) * t, x.a, x.b}; if (x.a >= o && x.b < o + m && x.same > 0) v.push_back(l); rest[b].push_back(l); }
+            sort(v.begin(), v.end(), [](const Al& x, const Al& y) { return fabsf(x.same) != fabsf(y.same) ? fabsf(x.same) > fabsf(y.same) : x.a != y.a ? x.a < y.a : x.b < y.b; }); Uf uf(m); vector<u32> size(m, 1), id(m); u32 k = 0;
+            for (auto& x : v) { int p, q; u32 a = uf.find(x.a - o, p), c = uf.find(x.b - o, q); if (a != c && size[a] + size[c] <= 40) { uf.p[c] = a; uf.s[c] = p ^ q ^ (x.same < 0); size[a] += size[c]; } }
+            for (u32 i = 0; i < m; i++) if (uf.p[i] == i) id[i] = k++; first[b + 1] = k; for (u32 i = 0; i < m; i++) { int p; comp[o + i] = id[uf.find(i, p)]; par[o + i] = p; } });
+        for (size_t b = 0; b < B; b++) { first[b + 1] += first[b]; for (u32 i = S.base[b]; i < S.base[b + 1]; i++) comp[i] += first[b]; } u32 N = first[B];
+        auto votes = [&](int stage) { vector<Rel> r; for (size_t b = 0; b < B; b++) { vector<Rel> v; for (auto& x : rest[b]) { u32 a = comp[x.a], c = comp[x.b]; if (a != c) for (int k = 0; k <= stage; k++) { float w = k ? x.stack : x.same; if (w == 0) continue; i32 z = lrintf(64 * fabsf(w)); v.push_back(vote_of(a, c, (par[x.a] ^ par[x.b] ^ (w < 0)) + 2 * k, z, z)); v.back().d = ((v.back().d & 1) | 2 * k); } } tidy(v); r.insert(r.end(), v.begin(), v.end()); } tidy(r); for (auto& x : r) if (x.d > 1) { x.d &= 1; x.lo = x.hi = min(x.lo, 64 * 30); } if (stage) tidy(r); return r; };
+        auto apply = [&](const vector<i32>& s, const vector<u32>& g) { for (u32 i = 0; i < n; i++) { par[i] ^= s[comp[i]]; comp[i] = g[comp[i]]; } };
+        { vector<u32> g; auto s = greedy(N, votes(0), 1, 0.8f, true, 6, &g); apply(s, g); }
+        auto r = votes(1); { vector<u32> g; auto s = greedy(N, r, 1, 0.6f, true, -1e9f, &g); apply(s, g); }
+        vector<double> sum(N, 0); for (u32 i = 0; i < n; i++) sum[comp[i]] += par[i] ? -out[i] : out[i]; for (u32 i = 0; i < n; i++) sig[i] = (sum[comp[i]] < 0) ^ par[i] ? -1 : 1;
     }
     // votes among the nodes of the window [lo, hi) of blocks; run > 0: disturbed
     void relations(int spin, size_t lo, size_t hi, int run, vector<Rel>& r) const {
@@ -278,11 +297,11 @@ struct Scroll {
         const size_t lo = layer[hold ? l - 1 : l].lo, mid = layer[l].lo, hi = layer[top].hi; const u32 A = S.base[mid], E = S.base[hi], D = S.base[layer[done].hi]; u32 N = 1; for (u32 i = S.base[lo]; i < A; i++) { node[i] = 0; off[i] = W[i]; } for (u32 i = A; i < E; i++) if (lead[i] == i && !dead[i]) { node[i] = N++; off[i] = 0; }
         for (u32 i = A; i < E; i++) if (lead[i] != i || dead[i]) { node[i] = dead[i] ? 0 : node[lead[i]]; off[i] = dead[i] ? 0 : turn(lead[i], i, spin); }
         vector<i32> w(N); if (state.empty() || !get(state + ".base", w.data(), N * 4)) {
-            vector<Rel> r; relations(spin, lo, hi, 0, r); w = greedy(N, r, P.mu, P.rho); settle(N, r, w, P.rounds, fine); if (!state.empty()) put(state + ".base", w.data(), N * 4); if (getenv("SHEETS_VERBOSE")) fprintf(stderr, "layers %u-%u: %u atoms, %u pieces, %zu votes\n", l, top, E - A, N - 1, r.size());
+            vector<Rel> r; relations(spin, lo, hi, 0, r); w = greedy(N, r, P.mu, P.rho); settle(N, r, w, P.rounds, fine); if (!state.empty()) put(state + ".base", w.data(), N * 4); if (getenv("SHEETS_VERBOSE")) fprintf(stderr, "layers %u-%u: %u atoms, %u pieces, %zu votes, %.0f processor s so far\n", l, top, E - A, N - 1, r.size(), clock() / 1e6);
         }
         for (u32 i = A; i < E; i++) W[i] = w[node[i]] - w[0] + off[i]; if (!runs) return;
         parallel(runs, min(P.threads, 3), [&](size_t k) {
-            vector<i32> v = w; string f = state + ".run" + to_string(k); if (state.empty() || !get(f, v.data(), N * 4)) { vector<Rel> q; relations(spin, lo, hi, k + 1, q); descend(N, q, v, P.rounds); if (!state.empty()) put(f, v.data(), N * 4); }
+            vector<i32> v = w; string f = state + ".run" + to_string(k); if (state.empty() || !get(f, v.data(), N * 4)) { vector<Rel> q; relations(spin, lo, hi, k + 1, q); settle(N, q, v, P.rounds, true, P.tol); if (getenv("SHEETS_VERBOSE")) fprintf(stderr, "rerun %zu done, %.0f processor s so far\n", k, clock() / 1e6); if (!state.empty()) put(f, v.data(), N * 4); }
             for (u32 i = A; i < D; i++) mark[(size_t)i * runs + k] = max(-127, min(127, v[node[i]] - v[0] - w[node[i]] + w[0]));
         });
     }
@@ -342,10 +361,10 @@ extern "C" int sheets_link(const char* blocks, u32 b, const char* out, char* err
     try { BlockSet S; S.open(lines(blocks)); link_block(S, b, out); return 0; } catch (const exception& e) { snprintf(err, nerr, "%s", e.what()); return 1; }
 }
 
-// p: handedness (0 = find out), same, stack, mu, rho, rounds, soft, power, conf, touch, threads, runs, sigma, wave, next, face. dump: optional file with the solution of every atom
+// p: handedness (0 = find out), same, stack, mu, rho, rounds, soft, power, conf, touch, threads, runs, sigma, wave, next, face, tol. dump: optional file with the solution of every atom
 extern "C" int sheets_solve(const char* blocks, const char* links, const double* p, int naxis, const double* ax, const char* out, const char* dump, double* info, char* err, int nerr) {
     try {
-        Scroll X; X.S.open(lines(blocks)); X.link = lines(links); X.P = {(int)p[0], (float)p[1], (float)p[2], (float)p[3], (float)p[4], (int)p[5], (float)p[6], (float)p[7], (float)p[8], (float)p[9], (int)p[10], (int)p[11], (float)p[12], (int)p[13], (float)p[14], (float)p[15]}; if (X.link.size() != X.S.file.size()) throw runtime_error("block and link lists differ");
+        Scroll X; X.S.open(lines(blocks)); X.link = lines(links); X.P = {(int)p[0], (float)p[1], (float)p[2], (float)p[3], (float)p[4], (int)p[5], (float)p[6], (float)p[7], (float)p[8], (float)p[9], (int)p[10], (int)p[11], (float)p[12], (int)p[13], (float)p[14], (float)p[15], (float)p[16]}; if (X.link.size() != X.S.file.size()) throw runtime_error("block and link lists differ");
         for (int i = 0; i < naxis; i++) { X.axis.z.push_back(ax[3 * i]); X.axis.y.push_back(ax[3 * i + 1]); X.axis.x.push_back(ax[3 * i + 2]); } X.find_layers(); X.read_atoms(naxis == 0); X.crumbs(5, 400); X.solve(out); X.sheets(out, info);
         info[0] = X.n; info[1] = X.P.spin; info[2] = X.kept / max(1., X.kept + X.lost); info[3] = X.S.pitch;
         if (dump && *dump) { File o(dump, "wb"); u32 n = X.n, na = X.axis.z.size(); i32 sp = X.P.spin; o.write(&n, 1); o.write(&na, 1); o.write(&sp, 1); o.vec(X.axis.z); o.vec(X.axis.y); o.vec(X.axis.x); o.vec(X.S.base); o.vec(X.sig); o.vec(X.th); o.vec(X.W); o.vec(X.conf); o.vec(X.node); o.close(); } return 0;
