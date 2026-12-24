@@ -108,6 +108,25 @@ def test_held_out_range_is_blanked(tmp_path):
     assert (block[32:64] == 0).all() and (block[:32] == 90).all() and (block[64:] == 90).all()
 
 
+def test_far_points_do_not_read_what_lies_between(tmp_path, monkeypatch):
+    a = np.random.default_rng(0).integers(0, 255, (96, 160, 160), np.uint8)
+    write_volume(tmp_path / 'v.zarr', a)
+    volume, blocks = Volume(tmp_path / 'v.zarr'), []
+    box = volume.box
+    monkeypatch.setattr(volume, 'box', lambda lo, hi: (blocks.append(int(np.prod(hi - lo))), box(lo, hi))[1])
+    monkeypatch.setattr('vol.MAX_BOX', 10000)
+    far = np.random.default_rng(1).uniform(8, 88, (3, 5, 3)).astype(np.float32)  # fewer than 8 pixels, all over the scan
+    up = np.broadcast_to(np.float32([1, 0, 0]), far.shape)
+    mask = np.ones(far.shape[:2], bool)
+
+    got = volume.sample(far, up, [-2, 0, 2], mask)
+    assert max(blocks) <= 10000
+    for i in np.ndindex(mask.shape):
+        one = np.zeros(mask.shape, bool)
+        one[i] = True
+        assert (volume.sample(far, up, [-2, 0, 2], one)[(slice(None),) + i] == got[(slice(None),) + i]).all()
+
+
 # ---------------------------------------------------------------- flattening
 def looks_inwards(sheet):
     to_axis = CENTRE - sheet.points[sheet.valid][:, :2]

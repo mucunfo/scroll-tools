@@ -182,7 +182,7 @@ class Volume:
         lo = np.floor(ends.min(1)).astype(int)
         hi = np.ceil(ends.max(1)).astype(int) + 2
 
-        if np.prod((hi - lo).astype(float)) > MAX_BOX and max(mask.shape) > 8:  # a tile that jumps in space
+        if np.prod((hi - lo).astype(float)) > MAX_BOX and mask.size > 1:  # a tile that jumps in space
             h, w = mask.shape[0] // 2 or 1, mask.shape[1] // 2 or 1
             for rows in (slice(0, h), slice(h, None)):
                 for cols in (slice(0, w), slice(w, None)):
