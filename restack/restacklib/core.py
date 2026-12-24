@@ -14,6 +14,7 @@ DEFAULT = dict(
     step=.15, order=2., wide=1.6, double=6.5,                    # next sheet: +1 expected, order never broken; gaps wider than this many pitches may hide a sheet; doubt: weight of +1 where the fit counts more;
                                                     # double: gap in voxels under which two surfaces may be the two faces of one sheet
     doubt=.25, prior=.2, trust=40., own=0., local=0., around=1., steady=.75, long=8)                 # vote of the fit, and how much more it counts where the fit already rides on a sheet
+BLOCK = ('block', 'margin', 'radius', 'reach', 'tile', 'min_frag', 'wide', 'double')      # the options a finished block depends on
 INSIDE, TOUCH, CROSS, NEXT = range(4)
 VERSION = 2                                         # of the blocks and bands kept in --work: raise it when their content changes
 log = lambda *a: print(*a, file=sys.stderr, flush=True)
@@ -83,8 +84,8 @@ def trust(S, off, o=DEFAULT):
     return (np.clip((own[node] - o['own']) / .3, 0, 1) * np.clip((local - o['local']) / .2, 0, 1)).astype(np.float32), rides
 
 
-def steady(S, o=DEFAULT, verbose=False):
-    """0..1 per piece: is the count of the fit worth trusting here?  Measured on the papyrus itself: followed along one connected sheet, does the fit keep one number?"""
+def steady(S, o=DEFAULT):
+    """-> 0..1 per piece, and the share of all long pieces: is the count of the fit worth trusting here?  Measured on the papyrus itself: followed along one connected sheet, does the fit keep one number?"""
     m = len(S['tile']); node = S['node']; f = ni.median(S['phase'] - S['jump'], node, np.arange(m)); q = S['edge'][:, 2] == INSIDE; x, y, t = S['edge'][q][:, [0, 1, 3]].T
     a, b, t = np.r_[x, y], np.r_[y, x], np.r_[t, -t]; od = np.argsort(a, kind='stable'); a, b, t = a[od], b[od], t[od]; ptr = np.searchsorted(a, np.arange(m + 1)); n, comp = connected_components(coo_matrix((np.ones(len(a)), (a, b)), (m, m)), directed=False)
     P = np.full(m, 1 << 20); front = np.unique(comp, return_index=True)[1]; P[front] = 0
@@ -92,15 +93,14 @@ def steady(S, o=DEFAULT, verbose=False):
         c = ptr[front + 1] - ptr[front]; e = np.repeat(ptr[front] - np.r_[0, np.cumsum(c)[:-1]], c) + np.arange(c.sum()); k = P[b[e]] == 1 << 20; e = e[k]; P[b[e]] = P[a[e]] + t[e]; front = np.unique(b[e])
     w = np.bincount(node, S['area'], m); size = np.bincount(comp, minlength=n)[comp]; ok = (np.abs(f - P - ni.median(f - P, comp, np.arange(n))[comp]) < .5) * 1.; w = np.where(size >= o['long'], w, 0)
     g = S['tile'] - S['tile'].min(0); shp = g.max(0) + 1; i = np.ravel_multi_index(g.T, shp); blur = lambda v: ni.gaussian_filter(np.bincount(i, v, np.prod(shp)).reshape(shp).astype(np.float32), 2.).ravel()[i]; q = blur(w * ok) / np.maximum(blur(w), 1e-3)
-    if verbose: log('  the fit keeps one number along %.3f of the long pieces of papyrus' % (np.sum(w * ok) / max(w.sum(), 1e-6)))
-    return np.clip((q - o['steady']) / .15, 0, 1).astype(np.float32)
+    return np.clip((q - o['steady']) / .15, 0, 1).astype(np.float32), float(np.sum(w * ok) / max(w.sum(), 1e-6))
 
 
 def number(S, o=DEFAULT, use=None, votes=None, verbose=True):
     """winding of every surfel, integer gauge K (psi = K + angle/2pi).  use: mask over pieces; votes: (piece, W, weight) from outside, e.g. the band below"""
-    m = len(S['tile']); node, jump = S['node'], S['jump'].astype(np.float32); area = S['area'] / 60.; off = usual_offset(S); T0, rides = trust(S, off, o); T = T0 * steady(S, o, verbose)[node]; k = np.ones(len(node), bool) if use is None else use[node]
+    m = len(S['tile']); node, jump = S['node'], S['jump'].astype(np.float32); area = S['area'] / 60.; off = usual_offset(S); T0, rides = trust(S, off, o); keeps, share = steady(S, o); T = T0 * keeps[node]; k = np.ones(len(node), bool) if use is None else use[node]
     sn, sv, sw = node[k], (S['phase'] - jump)[k], (o['prior'] * area * (1 + o['trust'] * T))[k]
-    if votes is not None: sn, sv, sw = np.r_[sn, votes[0]], np.r_[sv, votes[1]], np.r_[sw, votes[2]]
+    if votes is not None: assert (votes[2] >= 0).all(); sn, sv, sw = np.r_[sn, votes[0]], np.r_[sv, votes[1]], np.r_[sw, votes[2]]
     x, y, kind, t, t2, thin = S['edge'].T; w = S['weight']; q = np.ones(len(x), bool) if use is None else use[x] & use[y]; x, y, kind, t, t2, thin, w = (v[q] for v in (x, y, kind, t, t2, thin, w)); t, t2 = np.where((kind == NEXT) & (thin > 0), t - 1, t), np.where((kind == NEXT + 1) & (thin > 0), t2 + 1, t2)      # a very thin gap: two faces of one sheet, or two sheets
     same = np.choose(np.minimum(kind, 3), [o['tie'], o['touch'], o['cross'], 0]); tight = t == t2; st = o['step']
     lo = np.where(kind < NEXT, same, np.where(kind == NEXT, np.where(tight, st, 0) + o['order'], np.where(tight, st, .1 * st))) * w; hi = np.where(kind < NEXT, same, np.where(kind == NEXT, np.where(tight, st, .1 * st), np.where(tight, st, 0) + o['order'])) * w
@@ -111,8 +111,10 @@ def number(S, o=DEFAULT, use=None, votes=None, verbose=True):
     for e, own_ in ((4, up), (5, ~up)): full = E[e][r]; E[e][r], E[e][len(x):] = np.where(own_, full, full * o['doubt']), np.where(own_, 0, full * k_)
     tt = time.time(); W, en, cuts = N.solve(m, sn, sv, sw, *E, W0)
     d = W[y] - W[x]; bad = lo * np.maximum(0, t - d) + hi * np.maximum(0, d - t2); tot = np.bincount(x, lo + hi, m) + np.bincount(y, lo + hi, m); strain = (np.bincount(x, bad, m) + np.bincount(y, bad, m)) / np.maximum(tot, 1e-6); K = W[node] + jump.astype(int)
-    if verbose: log(f'  {m if use is None else use.sum()} pieces, {len(x)} relations, {cuts} cuts, {time.time() - tt:.1f} s; energy {en[0]:.0f} -> {en[1]:.0f}; fit rides on {np.average(rides[k], weights=area[k]):.2f} of the papyrus, offset {off:.2f}; moved to another turn {np.average(np.abs(K[k] - S["phase"][k]) > .75, weights=area[k]):.3f}')
-    return dict(K=K, W=W, off=off, trust=T, step=T0, rides=rides, strain=strain, energy=en)
+    riding, moved = (round(float(np.average(v, weights=area[k])), 3) for v in (rides[k], np.abs(K[k] - S['phase'][k]) > .75)); kept = None if votes is None else round(float((np.abs(W[votes[0]] - votes[1]) < .5).mean()), 3)
+    if verbose: log(f'  the fit rides on {100 * riding:.0f}% of the papyrus (offset {off:.2f}) and keeps one number along {100 * share:.0f}% of the long pieces')
+    if verbose: log(f'  {m if use is None else use.sum()} pieces, {len(x)} relations, {cuts} cuts, {time.time() - tt:.1f} s; energy {en[0]:.0f} -> {en[1]:.0f}; {100 * moved:.0f}% of the papyrus is on another turn than the fit says' + ('' if kept is None else f'; {100 * kept:.0f}% of what the band below has seen keeps its number'))
+    return dict(K=K, W=W, off=off, trust=T, step=T0, rides=rides, strain=strain, energy=en, steady=round(share, 3), riding=riding, moved=moved, kept=kept)
 
 
 def local(S, R):
@@ -128,11 +130,11 @@ def stability(S, R, o=DEFAULT, n=4, use=None, votes=None, seed=0):
     return a / n
 
 
-def carry(S, fit, prev, weight=20.):
-    """votes for this band from the numbered surfels of the band below, on the papyrus both have seen"""
+def carry(S, fit, prev, weight=1000.):
+    """votes for this band from the numbered surfels of the band below, on the papyrus both have seen: heavy enough to hold, or the mesh would tear at the seam"""
     t = cKDTree(prev['c']); lo, hi = prev['c'][:, 0].min() - 8, prev['c'][:, 0].max() + 8; i = np.flatnonzero((S['c'][:, 0] > lo) & (S['c'][:, 0] < hi)); d, j = t.query(S['c'][i], distance_upper_bound=12., workers=2); k = np.isfinite(d); i, j = i[k], j[k]
     na, nb, d = S['n'][i] / 127., prev['n'][j] / 127., S['c'][i] - prev['c'][j]; q = ((na * nb).sum(1) > .85) & (np.abs((d * nb).sum(1)) < 2) & (np.abs((d * na).sum(1)) < 2); i, j = i[q], j[q]
-    return S['node'][i], (prev['K'][j] - np.rint(F.angle(fit, S['c'][i]) - F.angle(fit, prev['c'][j])) - S['jump'][i]).astype(np.float32), (weight * prev['w'][j] * S['area'][i] / 60.).astype(np.float32)
+    return S['node'][i], (prev['K'][j] - np.rint(F.angle(fit, S['c'][i]) - F.angle(fit, prev['c'][j])) - S['jump'][i]).astype(np.float32), (weight * S['area'][i] / 60.).astype(np.float32)
 
 
 # ---------------------------------------------------------------- moving the turns

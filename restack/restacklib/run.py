@@ -48,7 +48,7 @@ def key(*v): return hashlib.sha1(json.dumps(v, sort_keys=True, default=str).enco
 
 def folder(work, frame, vol, o=C.DEFAULT):
     """finished blocks live in a folder named after everything they depend on, so another fit, axis or prediction never finds them"""
-    f = f'{work}/{key(C.VERSION, frame.digest(), vol.path, vol.shape, o)}'; os.makedirs(f, exist_ok=True); return f
+    f = f'{work}/{key(C.VERSION, frame.digest(), vol.path, vol.shape, {k: o[k] for k in C.BLOCK})}'; os.makedirs(f, exist_ok=True); return f
 
 
 def one_band(frame, vol, p, q, prev, a, o, blocks, file):
@@ -58,7 +58,7 @@ def one_band(frame, vol, p, q, prev, a, o, blocks, file):
         G = C.seat(S, R, fit, refine=a.refine, offset=a.offset); C.confidence(G, S, R, fit)
         for g, h in zip(fit['grids'], G):
             ok = h['ok']; i = len(parts); parts.append(dict(w=g['w'], folder=g['folder'], r0=int(g['r0']), c0=int(g['c0']), core=[int(x) for x in g['core']] if 'core' in g else None, f=int(h['f']), shape=ok.shape)); D.update({f'{i}_ok': np.packbits(ok), f'{i}_z0': h['P0'][ok][:, 2], **{f'{i}_{k}': h[k][ok] for k in ('P', 'conf', 'shift', 'state')}})
-        k = S['c'][:, 0] > q - a.overlap; w = R['stable'][S['node'][k]] * (1 - R['strain'][S['node'][k]]); D.update(prev_c=S['c'][k], prev_n=S['n'][k], prev_K=R['K'][k].astype(np.int16), prev_w=w.astype(np.float32)); info.update(pieces=len(S['tile']), energy=R['energy'].tolist(), carried=R.get('carried'))
+        k = S['c'][:, 0] > q - a.overlap; D.update(prev_c=S['c'][k], prev_n=S['n'][k], prev_K=R['K'][k].astype(np.int16)); info.update(pieces=len(S['tile']), energy=R['energy'].tolist(), fit_keeps_one_number=R['steady'], fit_rides_on=R['riding'], moved=R['moved'], kept_from_band_below=R['kept'])
     info['seconds'] = round(time.time() - t, 1); np.savez(file + '.tmp.npz', info=json.dumps(dict(info=info, parts=parts)), **D); os.replace(file + '.tmp.npz', file)
 
 
@@ -69,11 +69,11 @@ def main(a):
     if tmp: shutil.rmtree(tmp, ignore_errors=True)          # left behind by a run that was stopped
     blocks = folder(a.work or tmp, frame, vol, o); files, chain = [], []
     for i, (p, q, fresh) in enumerate(B):
-        chain = [(p, q)] if fresh else chain + [(p, q)]; f = f'{blocks}/band_{p}_{q}_{key(chain, a.mode, a.refine, a.offset, a.overlap)}.npz'; C.log(f'band {i + 1}/{len(B)}, z {p}..{q}' + (': finished before' if os.path.isfile(f) else ''))
+        chain = [(p, q)] if fresh else chain + [(p, q)]; f = f'{blocks}/band_{p}_{q}_{key(o, chain, a.mode, a.refine, a.offset, a.overlap)}.npz'; C.log(f'band {i + 1}/{len(B)}, z {p}..{q}' + (': finished before' if os.path.isfile(f) else ''))
         if not os.path.isfile(f):
             prev = None
             if not fresh:
-                d = np.load(files[-1]); prev = {k: d['prev_' + k] for k in 'cnKw'} if 'prev_c' in d.files else None
+                d = np.load(files[-1]); prev = {k: d['prev_' + k] for k in 'cnK'} if 'prev_c' in d.files else None
             one_band(frame, vol, p, q, prev, a, o, blocks if a.work else None, f); del prev
         files.append(f)
     rep = write_all(frame, B, files, a); infos = [json.loads(str(np.load(f)['info']))['info'] for f in files]
