@@ -68,21 +68,21 @@ def interval(gain, i, rounds=1000):
     n = i.max() + 1; s, c = np.bincount(i, gain, n), np.bincount(i, minlength=n); g = np.random.default_rng(0); k = g.integers(n, size=(rounds, n)); return np.percentile(s[k].sum(1) / c[k].sum(1), (2.5, 97.5))
 
 
-def own(M, fit, x, i, t):
+def own(M, fit, x, i, t, tol=3.):
     fx = F.angle(fit, x); _, d, k = N.phase(*M, x, fx, radius=48.); K = np.where(k >= 0, np.rint(M[2][np.maximum(k, 0)] - fx) - t, -9999).astype(int); ok = K > -9999; main = np.full(i.max() + 1, -9999); u, c = np.unique(np.c_[i[ok], K[ok]], axis=0, return_counts=True); o = np.lexsort((c, u[:, 0])); main[u[o, 0]] = u[o, 1]
-    s, lat, _ = N.locate(*M, x, (main[i] + t + fx).astype(np.float32), rmax=48.); return (np.abs(s) <= 3) & (lat < 14), np.abs(d) <= 3, (K == main[i])[ok]
+    s, lat, _ = N.locate(*M, x, (main[i] + t + fx).astype(np.float32), rmax=48.); return (np.abs(s) <= tol) & (lat < 14), np.abs(d) <= tol, (K == main[i])[ok]
 
 
 if __name__ == '__main__':
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); a.add_argument('fit', nargs='+'); a.add_argument('--ref', required=True, help='folder of tifxyz segments, or with --lines of fibre json files'); a.add_argument('--z', nargs=2, type=int, required=True); a.add_argument('--umbilicus')
     a.add_argument('--hand', type=int, choices=(1, -1), help='as in restack.py; default: what a restack output among the fits was made with, or read from the first fit'); a.add_argument('--lines', type=float, metavar='SCALE', help='the reference is hand-traced fibres; voxels of the fit per unit of their coordinates, e.g. 0.25')
-    a.add_argument('--radius', action='store_true', help='also by distance from the axis, in quarters of the reference points'); a.add_argument('--stability', action='store_true', help='also by the value of stability.tif at the mesh node next to each point: how often is the mesh right there?'); a.add_argument('--save', help='npz with the hits of every fit, point by point'); a = a.parse_args(); ax = F.Axis.load(a.umbilicus) if a.umbilicus else None; ref = None
+    a.add_argument('--radius', action='store_true', help='also by distance from the axis, in quarters of the reference points'); a.add_argument('--stability', action='store_true', help='also by the value of stability.tif at the mesh node next to each point: how often is the mesh right there?'); a.add_argument('--within', type=float, default=3., help='voxels; own3 and any3 count with this distance'); a.add_argument('--save', help='npz with the hits of every fit, point by point'); a = a.parse_args(); ax = F.Axis.load(a.umbilicus) if a.umbilicus else None; ref = None
     hand = a.hand or next((json.load(open(f'{d}/report.json'))['hand'] for d in a.fit if os.path.isfile(f'{d}/report.json')), None); H = {}
     for d in a.fit:
         f = F.load(F.Frame(d, ax, hand), *a.z); ax, hand = f['axis'], f['hand']; M = f['pos'], f['nor'], f['psi']
         if ref is None: ref = lines(a.ref, a.lines, *a.z, f) if a.lines else pieces(a.ref, *a.z, f); x, i, t = ref; g = np.random.default_rng(0); far = g.uniform(-40, 40, i.max() + 1)[i][:, None]; k = N.phase(*M, x, F.angle(f, x))[2]; y = (x + far * np.where(k[:, None] >= 0, M[1][np.maximum(k, 0)], 0)).astype(np.float32); print(f'{len(x)} points, {i.max() + 1} pieces')
-        h, n, p = own(M, f, x, i, t); gap = N.gap(*M, np.arange(0, len(M[0]), 7), 1); H[d] = h; b = H[a.fit[0]]; l, u = interval(h * 1. - b, i)
-        print(f'{d}: own3 {h.mean():.3f}  any3 {n.mean():.3f}  pure {p.mean():.3f}  chance {own(M, f, y, i, t)[0].mean():.3f}  stacked {np.nanmean(gap < 3):.3f}' + (f'  kept {h[b].mean():.3f}  gain {100 * (h.mean() - b.mean()):.1f} ({100 * l:.1f} to {100 * u:.1f})' if d != a.fit[0] else ''), flush=True)
+        h, n, p = own(M, f, x, i, t, a.within); gap = N.gap(*M, np.arange(0, len(M[0]), 7), 1); H[d] = h; b = H[a.fit[0]]; l, u = interval(h * 1. - b, i)
+        print(f'{d}: own3 {h.mean():.3f}  any3 {n.mean():.3f}  pure {p.mean():.3f}  chance {own(M, f, y, i, t, a.within)[0].mean():.3f}  stacked {np.nanmean(gap < 3):.3f}' + (f'  kept {h[b].mean():.3f}  gain {100 * (h.mean() - b.mean()):.1f} ({100 * l:.1f} to {100 * u:.1f})' if d != a.fit[0] else ''), flush=True)
     if a.radius:
         r = np.hypot(*(x[:, [2, 1]] - ax(x[:, 0])).T); q = np.percentile(r, [0, 25, 50, 75, 100])
         for l, u in zip(q[:-1], q[1:]): k = (r >= l) & (r <= u); print(f'  {l:.0f} to {u:.0f} voxels from the axis: ' + '  '.join(f'{os.path.basename(d.rstrip("/"))} {h[k].mean():.3f}' + (f' (kept {h[k & H[a.fit[0]]].mean():.3f})' if d != a.fit[0] else '') for d, h in H.items()))

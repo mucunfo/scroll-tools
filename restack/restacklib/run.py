@@ -112,7 +112,7 @@ def _weight(z, r):
 
 def write(frame, d, parts, ramp, seams, a, tally):
     """one grid.  tally: nodes on two sheets at the seams; jumping edges at seams, elsewhere, in the input: (count, of)"""
-    q = frame.grids[d]; f = C.finer(q['step'], a.refine); chunk = 128 // f * f; H, L = q['shape']; h, l = (H - 1) * f + 1, (L - 1) * f + 1; meta = json.loads(io._get(f'{d}/meta.json') or b'{}'); meta['scale'] = [x * f for x in meta.get('scale') or [frame.scale / q['step']] * 2]
+    q = frame.grids[d]; f = C.finer(q['step'], a.refine); H, L = q['shape']; h, l = (H - 1) * f + 1, (L - 1) * f + 1; chunk = max(1, min(128, 4000000 // l) // f) * f; meta = json.loads(io._get(f'{d}/meta.json') or b'{}'); meta['scale'] = [x * f for x in meta.get('scale') or [frame.scale / q['step']] * 2]
     name = os.path.basename(d.rstrip('/')) if os.path.abspath(d) != os.path.abspath(a.fit) else ''; out = os.path.join(a.out, name) if name else a.out; os.makedirs(out, exist_ok=True); X = [io.read_grid(f'{d}/{c}.tif').astype(np.float32) for c in 'xyz']; box = np.array([[np.inf, -np.inf]] * 3)
     W = [io.RowWriter(f'{out}/{n}.tif', (h, l), t) for n, t in (('x', 'f4'), ('y', 'f4'), ('z', 'f4'), ('stability', 'u1'), ('turn_shift', 'i2'), ('state', 'u1'))]; low = [np.zeros((H, L), t) for t in (np.uint8, np.int16)]; step = q['step'] / f; tail = None
     for r in range(0, h, chunk):
