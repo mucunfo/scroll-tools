@@ -11,7 +11,7 @@ import numpy as np
 from scipy import ndimage as ni
 from scipy.spatial import cKDTree
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from restacklib import core as C, fit as F, io, native as N
+from restacklib import core as C, fit as F, io, native as N, run
 
 
 def snap(S, grids, reach=16., med=5):
@@ -35,8 +35,8 @@ def unstack(X, M, psi, s, gmin=4., rounds=3):
 
 
 if __name__ == '__main__':
-    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); a.add_argument('--fit', required=True); a.add_argument('--pred', required=True); a.add_argument('--z', nargs=2, type=int, required=True); a.add_argument('--out', required=True); a.add_argument('--work', help='the --work folder of a restack run on the same slices: its blocks are used again'); a = a.parse_args()
-    fit = F.load(a.fit, *a.z); S = C.pieces(io.Zarr(a.pred).read, fit, *a.z, cache=a.work); m = len(S['tile'])
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); a.add_argument('--fit', required=True); a.add_argument('--pred', required=True); a.add_argument('--z', nargs=2, type=int, required=True); a.add_argument('--out', required=True); a.add_argument('--work', help='the --work folder of a restack run on the same slices: its blocks are used again'); a.add_argument('--hand', type=int, choices=(1, -1)); a.add_argument('--umbilicus'); a = a.parse_args()
+    frame = F.Frame(a.fit, F.Axis.load(a.umbilicus) if a.umbilicus else None, a.hand); fit = F.load(frame, *a.z); vol = io.Zarr(a.pred); S = C.pieces(vol.read, fit, *a.z, cache=run.folder(a.work, frame, vol) if a.work else None); m = len(S['tile'])
     G = C.seat(S, dict(strain=np.ones(m), K=np.zeros(len(S['c']), int), off=0.), fit, gmin=-99., verbose=False); X, M, psi = C.nodes([{k: v for k, v in g.items() if k != 'P'} for g in G]); s = snap(S, G)      # no papyrus given to seat: the fit itself, on the finer grid
     for name, v in (('snap', s), ('snap_unstack', unstack(X, M, psi, s))):
         p = 0

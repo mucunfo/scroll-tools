@@ -1,5 +1,5 @@
 """tifxyz in and out, and a small zarr v2 reader (local folder, https:// or s3://, anonymous). numpy, numcodecs, tifffile only."""
-import concurrent.futures as cf, csv, glob, http.client, json, os, re, threading, time, urllib.error, urllib.parse, urllib.request
+import concurrent.futures as cf, csv, glob, http.client, json, os, re, struct, time, urllib.error, urllib.request, zlib
 import numpy as np, tifffile
 
 
@@ -50,7 +50,38 @@ def read_tifxyz(path):
     return P, json.loads(_get(m) or b'{}')
 
 
-def read_z(path): return tifffile.imread(f'{path}/z.tif')
+def read_grid(path): return tifffile.imread(path)
+
+
+def read_rows(path, z0, z1):
+    """the part of a grid with z in (z0, z1) -> P, ok, first row, first column.  One file at a time: a one-grid fit of a whole scroll never sits in memory at once."""
+    z = read_grid(f'{path}/z.tif'); k = (z > z0) & (z < z1) & (z > 0); r, c = np.flatnonzero(k.any(1)), np.flatnonzero(k.any(0))
+    if not len(r): return None, None, 0, 0
+    s = slice(r[0], r[-1] + 1), slice(c[0], c[-1] + 1); P = np.empty(z[s].shape + (3,), np.float32); P[..., 2] = z[s]; ok = k[s].copy(); del z, k
+    for i, n in enumerate('xy'): a = read_grid(f'{path}/{n}.tif')[s]; P[..., i] = a; ok &= a > 0; del a
+    return P, ok, r[0], c[0]
+
+
+class RowWriter:
+    """a tif written a few rows at a time, for grids that should not sit in memory whole: zlib strips, BigTIFF only above 4 GB"""
+    def __init__(self, path, shape, dtype, rows=64):
+        self.f, self.shape, self.dtype, self.rows, self.buf, self.at, self.size = open(path, 'wb'), shape, np.dtype(dtype), rows, None, [], []
+        self.big = shape[0] * shape[1] * self.dtype.itemsize > 3.9e9; self.f.write(struct.pack('<2sHHHQ', b'II', 43, 8, 0, 0) if self.big else struct.pack('<2sHI', b'II', 42, 0))
+
+    def write(self, A):
+        A = np.ascontiguousarray(A, self.dtype); A = A if self.buf is None else np.concatenate([self.buf, A]); k = len(A) // self.rows * self.rows
+        for i in range(0, k, self.rows): self._strip(A[i:i + self.rows])
+        self.buf = A[k:].copy() if k < len(A) else None
+
+    def _strip(self, A): b = zlib.compress(A.tobytes(), 4); self.at.append(self.f.tell()); self.size.append(len(b)); self.f.write(b)
+
+    def close(self):
+        if self.buf is not None: self._strip(self.buf)
+        f, n, (h, w), I = self.f, len(self.at), self.shape, 'Q' if self.big else 'I'; f.write(b'\0' * (-f.tell() % 8)); lists = []
+        for v in (self.at, self.size): lists.append(f.tell() if n > 1 else v[0]); f.write(struct.pack(f'<{n}{I}', *v) if n > 1 else b'')
+        f.write(b'\0' * (-f.tell() % 8)); here = f.tell(); wide = 16 if self.big else 4      # 16: 8-byte integer, 4: 4-byte, 3: 2-byte
+        tags = [(256, 4, 1, w), (257, 4, 1, h), (258, 3, 1, self.dtype.itemsize * 8), (259, 3, 1, 8), (262, 3, 1, 1), (273, wide, n, lists[0]), (277, 3, 1, 1), (278, 4, 1, self.rows), (279, wide, n, lists[1]), (339, 3, 1, dict(u=1, i=2, f=3)[self.dtype.kind])]
+        f.write(struct.pack('<Q' if self.big else '<H', len(tags)) + b''.join(struct.pack(f'<HH{I}{I}', *t) for t in tags) + struct.pack(f'<{I}', 0)); f.seek(8 if self.big else 4); f.write(struct.pack(f'<{I}', here)); f.close()
 
 
 def read_labels(path):

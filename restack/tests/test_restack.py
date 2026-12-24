@@ -52,7 +52,7 @@ class Pipeline(unittest.TestCase):
         d = tempfile.mkdtemp(); write_fit(d + '/fit', nz, error); write_zarr(d + '/pred.zarr', volume(nz)); subprocess.run([sys.executable, HERE + '/restack.py', '--fit', d + '/fit', '--pred', d + '/pred.zarr', '--out', d + '/out', '--z', '0', str(nz), *extra], check=True, stderr=subprocess.DEVNULL); bad = []; tot = 0
         for w in range(TURNS):
             P, m = io.read_tifxyz(f'{d}/out/w{w:03d}'); ok = (P > 0).all(-1); n = P.shape[1]; psi = w + np.linspace(0, 1, n); r = np.hypot(P[..., 0] - C0, P[..., 1] - C0); e = np.abs(r - radius(psi)[None])[ok]; bad.append((e > 2).sum()); tot += ok.sum()
-        return sum(bad) / tot, list(csv.DictReader(open(d + '/out/changes.csv')))
+        import json; self.report = json.load(open(d + '/out/report.json')); return sum(bad) / tot, list(csv.DictReader(open(d + '/out/changes.csv')))
 
     def test_good_fit_is_left_alone(self):
         bad, rows = self.go(lambda p, z: 0 * p); self.assertLess(bad, .01); self.assertEqual(rows, [])
@@ -67,7 +67,46 @@ class Pipeline(unittest.TestCase):
         A, B = io.read_tifxyz(d + '/fit')[0], io.read_tifxyz(d + '/out')[0]; self.assertEqual(B.shape[:2], tuple(2 * n - 1 for n in A.shape[:2])); r = lambda P: (np.hypot(P[..., 0] - C0, P[..., 1] - C0) - R0) / PITCH - np.arctan2(P[..., 1] - C0, P[..., 0] - C0) / (2 * np.pi) % 1; off = lambda P: np.abs(r(P) - np.rint(r(P))) * PITCH; ok = (B > 0).all(-1); self.assertLess(np.mean(off(B)[ok] > 2.5), .12); self.assertFalse([x for x in os.listdir(d + '/out') if x.startswith('.parts')])
 
     def test_bands_agree(self):
-        bad, _ = self.go(lambda p, z: .3 * np.sin(2 * np.pi * p) * (z > 60), nz=224, extra=('--band', '128', '--overlap', '64')); self.assertLess(bad, .05)
+        """three bands; the fit is wrong in the upper ones only"""
+        bad, _ = self.go(lambda p, z: .3 * np.sin(2 * np.pi * p) * (z > 60), nz=352, extra=('--band', '160', '--overlap', '64')); self.assertLess(bad, .05); r = self.report; self.assertEqual(len(r['bands']), 3); self.assertLess(r['seam_nodes_on_two_sheets'], .02); self.assertLess(r['jumps']['at_seams'], .02)
+
+
+class Use(unittest.TestCase):
+    """what goes wrong at the command line must say so"""
+    @classmethod
+    def setUpClass(c): c.d = tempfile.mkdtemp(); write_fit(c.d + '/fit', 160, lambda p, z: 0 * p); write_fit(c.d + '/bad', 160, lambda p, z: np.interp(p % 1, [0, .25, .35, .65, .75, 1], [0, 0, 1, 1, 0, 0])); write_zarr(c.d + '/pred.zarr', volume(160))
+    def cli(self, fit, out, *extra): r = subprocess.run([sys.executable, HERE + '/restack.py', '--fit', f'{self.d}/{fit}', '--pred', self.d + '/pred.zarr', '--out', f'{self.d}/{out}', *extra], capture_output=True, text=True); return r.returncode, r.stderr
+    def mesh(self, out): return [io.read_tifxyz(f'{self.d}/{out}/w{w:03d}')[0] for w in range(TURNS)]
+
+    def test_too_few_slices(self): code, e = self.cli('fit', 'o1', '--z', '10', '90'); self.assertNotEqual(code, 0); self.assertIn('at least 96', e)
+
+    def test_outside_the_fit(self): code, e = self.cli('fit', 'o2', '--z', '4000', '4200'); self.assertNotEqual(code, 0); self.assertIn('no node', e)
+
+    def test_wrong_scale(self): code, e = self.cli('fit', 'o3', '--scale', '4'); self.assertNotEqual(code, 0); self.assertIn('--scale', e)
+
+    def test_out_is_not_the_fit(self): code, e = self.cli('fit', 'fit'); self.assertNotEqual(code, 0); self.assertIn('overwritten', e)
+
+    def test_work_folder_knows_its_fit(self):
+        """the same --work with another fit gives what a clean run gives, and a second run finds its bands"""
+        for f, o, x in (('fit', 'a', ('--work', self.d + '/wk')), ('bad', 'b', ('--work', self.d + '/wk')), ('bad', 'c', ())): self.assertEqual(self.cli(f, o, *x)[0], 0)
+        for p, q in zip(self.mesh('b'), self.mesh('c')): self.assertTrue((p == q).all())
+        code, e = self.cli('bad', 'e', '--work', self.d + '/wk'); self.assertIn('finished before', e)
+        for p, q in zip(self.mesh('b'), self.mesh('e')): self.assertTrue((p == q).all())
+
+    def test_axis_outside_the_first_turn(self):
+        import json
+        write_one_grid(self.d + '/one', 160, lambda p, z: 0 * p); json.dump(dict(control_points=[dict(x=4 * C0, y=4 * C0, z=4 * z) for z in (0, 160)]), open(self.d + '/ax4.json', 'w')); code, e = self.cli('one', 'o4', '--umbilicus', self.d + '/ax4.json'); self.assertNotEqual(code, 0); self.assertIn('innermost', e)
+
+    def test_rings_do_not_tell_the_hand(self):
+        """turns closed on themselves instead of a spiral: the run asks, and goes on when told"""
+        d = self.d + '/rings'; z = np.arange(0, 161, 8.); g = np.random.default_rng(0)
+        for w in range(TURNS): n = int(2 * np.pi * radius(w + .5) / 8); Z, U = np.meshgrid(z, np.linspace(0, 1, n), indexing='ij'); r = radius(w + .5) + g.normal(0, .2, Z.shape); io.write_tifxyz(f'{d}/w{w:03d}', np.stack([C0 + r * np.cos(2 * np.pi * U), C0 + r * np.sin(2 * np.pi * U), Z + .5], -1).astype(np.float32), dict(scale=[1 / 8] * 2))
+        code, e = self.cli('rings', 'o5'); self.assertNotEqual(code, 0); self.assertIn('--hand', e); self.assertEqual(self.cli('rings', 'o5', '--hand', '1')[0], 0)
+
+    def test_a_gap_in_the_innermost_turn(self):
+        """slices where the innermost turn has no mesh do not stop the run"""
+        import shutil
+        d = self.d + '/gap'; shutil.copytree(self.d + '/fit', d); P, m = io.read_tifxyz(d + '/w000'); P[6:18] = -1; io.write_tifxyz(d + '/w000', P, m); self.assertEqual(self.cli('gap', 'o6')[0], 0)
 
 
 if __name__ == '__main__': unittest.main()

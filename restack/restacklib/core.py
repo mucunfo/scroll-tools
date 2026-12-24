@@ -15,6 +15,7 @@ DEFAULT = dict(
                                                     # double: gap in voxels under which two surfaces may be the two faces of one sheet
     doubt=.25, prior=.2, trust=40., own=0., local=0., around=1., steady=.75, long=8)                 # vote of the fit, and how much more it counts where the fit already rides on a sheet
 INSIDE, TOUCH, CROSS, NEXT = range(4)
+VERSION = 2                                         # of the blocks and bands kept in --work: raise it when their content changes
 log = lambda *a: print(*a, file=sys.stderr, flush=True)
 
 
@@ -55,6 +56,7 @@ def pieces(read, fit, z0, z1, o=DEFAULT, cache=None, verbose=True, only=None):
         if f: os.makedirs(cache, exist_ok=True); np.savez(f + '.tmp.npz', **(r or {})); os.replace(f + '.tmp.npz', f)
         if verbose: log(f'  block {bi + 1}/{len(key)}: {len(r["c"]) if r else 0} surfels, {len(r["tile"]) if r else 0} pieces; read {tr:.1f} s, pieces {time.time() - t - tr:.1f} s')
     parts = [r for r in parts if r]; base = 0
+    if not parts: log(f'  no papyrus near the mesh in slices {z0}..{z1}'); return None
     for bi, r in enumerate(parts): r['node'] += base; r['edge'][:, :2] += base; base += len(r['tile']); r['block'] = np.full(len(r['c']), bi, np.int16)
     S = {k: np.concatenate([r[k] for r in parts]) for k in parts[0]}; del parts; c = S['c']
     # the same papyrus seen from two blocks: overlap strip, coplanar surfels
@@ -139,6 +141,11 @@ def _smooth(v, w, s):
     a, b = ni.gaussian_filter(np.where(w > 0, v * w, 0).astype(np.float32), s, truncate=3, mode='nearest'), ni.gaussian_filter(w.astype(np.float32), s, truncate=3, mode='nearest'); return a / np.maximum(b, 1e-6), b
 
 
+def finer(step, refine=None):
+    """output nodes per input node and direction: enough for a step of 7 to 16 voxels"""
+    return refine or max(1, int(round(step / 11)))
+
+
 def seat(S, R, fit, o=DEFAULT, refine=None, offset=0., dead=.5, soft=1.5, gmin=4., sigma=.8, strain_max=.5, verbose=True):
     """Every turn moves, along its own normals, onto the papyrus that carries its number.  Nodes without papyrus follow their neighbours.
     offset: where the mesh should lie, voxels outward from the middle of the predicted sheet.  Nodes the fit already holds at its own usual offset stay put.
@@ -147,7 +154,7 @@ def seat(S, R, fit, o=DEFAULT, refine=None, offset=0., dead=.5, soft=1.5, gmin=4
     G = fit['grids']; ok = R['strain'][S['node']] < strain_max; c = S['c'][ok]; K = R['K'][ok]; fx = F.angle(fit, c); w = S['area'][ok] / 60. * (1.05 - R['strain'][S['node']][ok]); d, lat, k = N.locate(fit['pos'], fit['nor'], fit['psi'], c, K + fx)
     step = np.array([g['step'] for g in G]); g_ = k >= 0; g_[g_] = lat[g_] < np.maximum(12., .8 * step[fit['grid'][k[g_]]]); sure = (R.get('stable', np.ones(len(S['tile']))) * (1 - R['strain']))[S['node'][ok]][g_]; k, d, w = k[g_], d[g_] + offset, w[g_]; gi, row, col = fit['grid'][k], fit['row'][k], fit['col'][k]; od = np.argsort(gi, kind='stable'); gi, row, col, d, w, sure = (v[od] for v in (gi, row, col, d, w, sure)); cut = np.searchsorted(gi, np.arange(len(G) + 1)); out = []
     for i, g in enumerate(G):
-        f = refine or max(1, int(round(g['step'] / 11))); H, L = g['P'].shape[0], g['P'].shape[1]; P, Nn, psi, okm = g['P'], g['N'], g['psi'], g['ok'] & (g['P'][..., 2] > fit['z'][0] - 24) & (g['P'][..., 2] < fit['z'][1] + 24)
+        f = finer(g['step'], refine); H, L = g['P'].shape[0], g['P'].shape[1]; P, Nn, psi, okm = g['P'], g['N'], g['psi'], g['ok'] & (g['P'][..., 2] > fit['z'][0] - 24) & (g['P'][..., 2] < fit['z'][1] + 24)
         if f > 1:                                                                # finer output grid: cells between valid corners
             rr, cc = np.meshgrid((np.arange((H - 1) * f + 1) / f).astype(np.float32), (np.arange((L - 1) * f + 1) / f).astype(np.float32), indexing='ij'); z = lambda A: ni.map_coordinates(A, [rr, cc], order=1, mode='nearest', output=np.float32); P = np.stack([z(np.where(okm, P[..., q], 0)) for q in range(3)], -1); Nn = np.stack([z(Nn[..., q]) for q in range(3)], -1); Nn /= np.maximum(np.linalg.norm(Nn, axis=-1, keepdims=True), 1e-6).astype(np.float32); psi = z(np.where(okm, psi, 0)); okm = z(okm.astype(np.float32)) > .999
         H, L = okm.shape; a, b = cut[i], cut[i + 1]; r, q = row[a:b] * f, col[a:b] * f; ir, iq = np.minimum(np.rint(r).astype(int), H - 1), np.minimum(np.rint(q).astype(int), L - 1); cell = ir * L + iq; v, ww = d[a:b], w[a:b]; F0 = np.zeros((H, L), np.float32)

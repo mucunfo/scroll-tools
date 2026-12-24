@@ -11,7 +11,7 @@ any3     ... of any turn: what a point-by-point measure would say
 pure     share of points whose nearest turn is the turn of their piece
 chance   own3 after every piece is pushed 0 to 40 voxels along the normal of the fit: what a random surface scores
 stacked  share of mesh nodes less than 3 voxels from the next turn"""
-import argparse, os, sys
+import argparse, json, os, sys
 import numpy as np
 from scipy import ndimage as ni, sparse as sp
 from scipy.sparse.csgraph import breadth_first_order
@@ -53,8 +53,9 @@ def own(M, fit, x, i, t):
 
 
 if __name__ == '__main__':
-    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); a.add_argument('fit', nargs='+'); a.add_argument('--ref', required=True); a.add_argument('--z', nargs=2, type=int, required=True); a.add_argument('--umbilicus'); a = a.parse_args(); ax = F.Axis.load(a.umbilicus) if a.umbilicus else None; ref = None
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); a.add_argument('fit', nargs='+'); a.add_argument('--ref', required=True); a.add_argument('--z', nargs=2, type=int, required=True); a.add_argument('--umbilicus'); a.add_argument('--hand', type=int, choices=(1, -1), help='as in restack.py; default: what a restack output among the fits was made with, or read from the first fit'); a = a.parse_args(); ax = F.Axis.load(a.umbilicus) if a.umbilicus else None; ref = None
+    hand = a.hand or next((json.load(open(f'{d}/report.json'))['hand'] for d in a.fit if os.path.isfile(f'{d}/report.json')), None)
     for d in a.fit:
-        f = F.load(d, *a.z, ax); ax = ax or f['axis']; M = f['pos'], f['nor'], f['psi']
+        f = F.load(F.Frame(d, ax, hand), *a.z); ax, hand = f['axis'], f['hand']; M = f['pos'], f['nor'], f['psi']
         if ref is None: ref = pieces(a.ref, *a.z, f); x, i, t = ref; g = np.random.default_rng(0); far = g.uniform(-40, 40, i.max() + 1)[i][:, None]; k = N.phase(*M, x, F.angle(f, x))[2]; y = (x + far * np.where(k[:, None] >= 0, M[1][np.maximum(k, 0)], 0)).astype(np.float32); print(f'{len(x)} points, {i.max() + 1} pieces')
         h, n, p = own(M, f, x, i, t); gap = N.gap(*M, np.arange(0, len(M[0]), 7), 1); print(f'{d}: own3 {h.mean():.3f}  any3 {n.mean():.3f}  pure {p.mean():.3f}  chance {own(M, f, y, i, t)[0].mean():.3f}  stacked {np.nanmean(gap < 3):.3f}', flush=True)
