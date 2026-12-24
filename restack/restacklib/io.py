@@ -62,8 +62,11 @@ def write_tifxyz(path, P, meta, extra=None):
     os.makedirs(path, exist_ok=True); ok = (P > 0).all(-1)
     for i, k in enumerate('xyz'): tifffile.imwrite(f'{path}/{k}.tif', np.where(ok, P[..., i], -1).astype(np.float32), compression='zlib')
     for k, a in (extra or {}).items(): tifffile.imwrite(f'{path}/{k}.tif', a, compression='zlib')
-    q = P[ok]; m = {k: v for k, v in meta.items() if k in ('uuid', 'name', 'winding', 'source', 'scale')}; m.update(format='tifxyz', type='seg', bbox=[q.min(0).tolist(), q.max(0).tolist()] if len(q) else [[0] * 3] * 2)
-    m.setdefault('uuid', os.path.basename(path)); json.dump(m, open(f'{path}/meta.json', 'w'), indent=1)
+    q = P[ok]; write_meta(path, meta, np.stack([q.min(0), q.max(0)], 1).tolist() if len(q) else [[0, 0]] * 3)
+
+
+def write_meta(path, meta, box):
+    m = {k: v for k, v in meta.items() if k in ('uuid', 'name', 'winding', 'source', 'scale')}; m.update(format='tifxyz', type='seg', bbox=[[b[0] for b in box], [b[1] for b in box]]); m.setdefault('uuid', os.path.basename(path)); json.dump(m, open(f'{path}/meta.json', 'w'), indent=1)
 
 
 def fit_folders(path):
