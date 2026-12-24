@@ -142,7 +142,7 @@ def _smooth(v, w, s):
 def seat(S, R, fit, o=DEFAULT, refine=None, offset=0., dead=.5, soft=1.5, gmin=4., sigma=.8, strain_max=.5, verbose=True):
     """Every turn moves, along its own normals, onto the papyrus that carries its number.  Nodes without papyrus follow their neighbours.
     offset: where the mesh should lie, voxels outward from the middle of the predicted sheet.  Nodes the fit already holds at its own usual offset stay put.
-    refine: output nodes per input node (None: enough for a step of about 10 voxels)
+    refine: output nodes per input node (None: enough for a step of 7 to 16 voxels)
     -> list of dict(P, state, shift, moved) per grid; state 3 on papyrus, 2 interpolated inside a turn, 1 carried by the turns around, 0 no mesh"""
     G = fit['grids']; ok = R['strain'][S['node']] < strain_max; c = S['c'][ok]; K = R['K'][ok]; fx = F.angle(fit, c); w = S['area'][ok] / 60. * (1.05 - R['strain'][S['node']][ok]); d, lat, k = N.locate(fit['pos'], fit['nor'], fit['psi'], c, K + fx)
     step = np.array([g['step'] for g in G]); g_ = k >= 0; g_[g_] = lat[g_] < np.maximum(12., .8 * step[fit['grid'][k[g_]]]); sure = (R.get('stable', np.ones(len(S['tile']))) * (1 - R['strain']))[S['node'][ok]][g_]; k, d, w = k[g_], d[g_] + offset, w[g_]; gi, row, col = fit['grid'][k], fit['row'][k], fit['col'][k]; od = np.argsort(gi, kind='stable'); gi, row, col, d, w, sure = (v[od] for v in (gi, row, col, d, w, sure)); cut = np.searchsorted(gi, np.arange(len(G) + 1)); out = []

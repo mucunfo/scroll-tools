@@ -32,11 +32,11 @@ stays in the denominator. *Chance* is the same score after pushing each segment 
 | | snap + unstack | 80.0% | 26.4% | 81.6% | 97.2% | 6.8% |
 | | restack `--mode local` | 86.2% | 27.3% | 87.2% | 94.9% | 6.2% |
 | | **restack** | **86.0%** | 27.3% | 87.2% | 94.5% | 7.4% |
-| PHerc0814 (4480 to 4864) | spiral fit as published | 13.7% | 8.5% | 24.9% | | 0.4% |
-| | snap | 21.0% | 8.6% | 37.4% | 95.8% | 6.6% |
-| | snap + unstack | 20.8% | 8.7% | 37.5% | 96.2% | 0.2% |
-| | restack `--mode local` | 23.5% | 9.4% | 39.6% | 76.3% | 0.7% |
-| | **restack** | **29.2%** | 11.1% | 39.3% | 75.8% | 1.1% |
+| PHerc0814 (4480 to 4864) | spiral fit as published | 13.3% | 8.4% | 24.3% | | 0.2% |
+| | snap | 19.2% | 8.2% | 34.4% | 93.6% | 3.2% |
+| | snap + unstack | 19.0% | 8.3% | 34.4% | 95.1% | 0.2% |
+| | restack `--mode local` | 22.6% | 9.0% | 38.0% | 79.0% | 0.5% |
+| | **restack** | **27.9%** | 10.8% | 37.5% | 76.0% | 1.0% |
 | PHerc0841 (13824 to 14208) | spiral fit as published | 13.4% | 10.9% | 43.4% | | 0.0% |
 | | snap | 14.5% | 11.1% | 46.4% | 76.0% | 3.3% |
 | | snap + unstack | 14.7% | 11.1% | 47.3% | 78.6% | 0.0% |
@@ -48,10 +48,11 @@ stays in the denominator. *Chance* is the same score after pushing each segment 
 - Reference points: 945,332 points in 1,655 pieces of the verified patches (PHercParis4); 49,461 points in 54 pieces of 19 published segments (PHerc0814); 13,983 points in 3 published segments (PHerc0841, so read that row with care). On PHercParis4 the verified patches were also an input of the fit, so its "before" is flattered.
 - *snap*: every node alone to the nearest predicted sheet, 16 voxels at most, 5 x 5 median. *snap + unstack*: then turns that landed on one
   sheet are pushed apart (our reading of the usual stacking repair). Both in `bench/rivals.py`.
-- Resampling the reference pieces, the gain over *snap* is 5.9 points on PHercParis4 (95% interval 3.9 to 8.2) and 8.2 on PHerc0814 (4.8 to 12.1).
+- Resampling the reference pieces, the gain over *snap* is 5.9 points on PHercParis4 (95% interval 3.9 to 8.2) and 8.7 on PHerc0814 (5.3 to 12.7).
 - The prediction is the ceiling. It covers 97% of the reference points on PHercParis4, 65% on PHerc0814 and 62% on PHerc0841.
 - PHerc0814 was drawn three times, because we changed options after scoring the first two bands. Those two, with the options of their time:
-  21.6% -> 58.2% (slices 3712 to 4096) and 21.2% -> 36.3% (1408 to 1792). The table shows the last draw, the worst of the three.
+  21.6% -> 58.2% (slices 3712 to 4096) and 21.2% -> 36.3% (1408 to 1792). The table shows the last draw, the one with the lowest score of the three.
+- With `--refine 2` (twice the nodes in each direction) the PHerc0814 row goes from 13.7% to 29.2%.
 
 ![PHerc0814, before and after](docs/PHerc0814.png)
 
@@ -68,8 +69,8 @@ stays in the denominator. *Chance* is the same score after pushing each segment 
 - **You trust the fit and cannot lose any of it.** Even on PHercParis4 5% of the points that were right are lost (snap: 3%).
 - **Something is tied to the turn numbers** (annotations, ink labels per winding). restack changes them; `turn_shift.tif` and `changes.csv` say where.
 - **`--mode local` is not a safe mode.** It changes a turn by one at most and holds places in step with the papyrus, but it keeps no more of what
-  was right (95%, 76% and 29%, against 95%, 76% and 33%) and gains less on the two poor fits. On a good fit it is the better
-  choice: on PHercParis4 it scores the same with fewer turns renumbered. What it cannot do is protect a poor fit. Only `--skip-z` leaves slices as they were.
+  was right (95%, 79% and 29%, against 95%, 76% and 33%) and gains less on the two poor fits. On a good fit it is the better
+  choice: on PHercParis4 it scores the same and renumbers 10% of the mesh instead of 26%. What it cannot do is protect a poor fit. Only `--skip-z` leaves slices as they were.
 
 ## What it does not solve: one numbering for the whole scroll
 
@@ -92,13 +93,13 @@ bash examples/run_0814.sh        # downloads the fit, the reference and the pred
 ```
 
 It took 13 minutes on two threads of a busy machine (about 500 processor seconds) and 1.1 GB of memory, after the download. It ends with 13.3% before and 27.7%
-after, a little below the table: the table was made on the mesh in memory with the development version of the ruler, which also drops sharply creased nodes of the reference.
+after; the table (13.3% and 27.9%) was made with the development version of the ruler, which also drops sharply creased nodes of the reference.
 
 ## Output
 
 | file | what it holds |
 |---|---|
-| `x.tif y.tif z.tif meta.json` | the repaired mesh, same layout as the input, refined to a step of about 10 voxels (`--refine 1` keeps the input grid) |
+| `x.tif y.tif z.tif meta.json` | the repaired mesh, same layout as the input, with more nodes when the step is above 16 voxels (`--refine N` sets it, `--refine 1` keeps the input grid) |
 | `confidence.tif` | 0 no mesh; 1 to 255: how often the turn number came back in four re-solves, where the mesh lies on papyrus; at most half where it was interpolated; 38 (0.15) where no papyrus of that turn was found |
 | `turn_shift.tif` | how many turns away from the input fit the node now lies; 0 = same turn |
 | `state.tif` | 3 on papyrus, 2 interpolated between papyrus of the same turn, 1 carried along by the turns around it |

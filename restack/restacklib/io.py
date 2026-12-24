@@ -1,5 +1,5 @@
 """tifxyz in and out, and a small zarr v2 reader (local folder, https:// or s3://, anonymous). numpy, numcodecs, tifffile only."""
-import concurrent.futures as cf, csv, glob, json, os, re, threading, time, urllib.error, urllib.parse, urllib.request
+import concurrent.futures as cf, csv, glob, http.client, json, os, re, threading, time, urllib.error, urllib.parse, urllib.request
 import numpy as np, tifffile
 
 
@@ -12,7 +12,7 @@ def _get(url, tries=6):
         except urllib.error.HTTPError as e:
             if e.code == 404: return None
             if e.code in (401, 403) or i == tries - 1: raise
-        except OSError:
+        except (OSError, http.client.HTTPException):      # a cut download comes as IncompleteRead, not as an OSError
             if i == tries - 1: raise
         time.sleep(0.5 * 2 ** i)
 
