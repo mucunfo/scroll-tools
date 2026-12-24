@@ -77,7 +77,8 @@ def row(b, m, R, k='0.1'):
 
 
 if __name__ == '__main__':
-    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); a.add_argument('block'); a.add_argument('name'); a.add_argument('folder'); a.add_argument('--local', action='store_true'); a.add_argument('--cost'); a.add_argument('--quiet', action='store_true'); a = a.parse_args()
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); a.add_argument('block'); a.add_argument('name'); a.add_argument('folder'); a.add_argument('--local', action='store_true'); a.add_argument('--cost'); a.add_argument('--quiet', action='store_true'); a.add_argument('--near', type=float, default=NEAR, help='voxels off the sheet that still count; the protocol says 4'); a = a.parse_args()
+    if a.near != NEAR: NEAR = a.near; a.name += f'@near{a.near:g}'
     b = block(a.block); ref = dict(np.load(f'{WORK}/ref/{a.block}.npz')); R = score(ref, patches(a.folder, (0, 0, 0) if a.local else b['o']), b['n'], SCROLLS[b['scroll']]['um'])
     if a.cost: c = json.load(open(a.cost)); R['cost'] = dict(cpu_s=sum(x['cpu_s'] for x in c), rss_gb=max(x['rss_gb'] for x in c)) if isinstance(c, list) else c        # a list of steps (cost.py) or one record
     os.makedirs(f'{WORK}/results/{a.block}', exist_ok=True); json.dump(R, open(f'{WORK}/results/{a.block}/{a.name}.json', 'w'), default=float, indent=1)

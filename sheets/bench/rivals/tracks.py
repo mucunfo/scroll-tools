@@ -1,6 +1,6 @@
 """Official track chain of ScrollPrize/villa, on the processor: extract_surface_tracks -> build_track_crossings -> grow_track_graph.
 
-usage: tracks.py BLOCK OUT --villa PATH/spiral-fitting [--python PY] [--seeds N] [--batch 50] [--top 60] [--erode 40] [--down 4] [--stride-v 64] [--stride-h 16] [--tracks OUT_WITH_TRACKS]
+usage: tracks.py BLOCK OUT --villa PATH/spiral-fitting [--python PY] [--seeds N] [--batch 50] [--top 10,30,60,100] [--erode 10] [--down 4] [--stride-v 64] [--stride-h 16] [--tracks OUT_WITH_TRACKS]
 
 Growth goes in batches of random seeds, so coverage can be read against effort. A track already covered by a finished patch is not used as a seed again, which is
 kinder to the tool than its own blind draw (--reach 0).
@@ -12,7 +12,7 @@ from common import *
 import cost
 
 a = argparse.ArgumentParser(); a.add_argument('block'); a.add_argument('out'); a.add_argument('--villa', required=True); a.add_argument('--python', default=sys.executable); a.add_argument('--seeds', type=int, default=400); a.add_argument('--batch', type=int, default=100)
-a.add_argument('--top', type=float, default=60); a.add_argument('--erode', type=float, default=40); a.add_argument('--down', type=int, default=4); a.add_argument('--stride-v', type=int, default=64); a.add_argument('--stride-h', type=int, default=16); a.add_argument('--tracks'); a.add_argument('--grow', default='', help='more options for grow_track_graph, separated by commas: --grow=--coarse-mask-mode,support')
+a.add_argument('--top', default='10,30,60,100', help='seeds are the longest TOP %% of the tracks; with a list, the next share starts when the seeds of the one before are used up'); a.add_argument('--erode', type=float, default=10); a.add_argument('--down', type=int, default=4); a.add_argument('--stride-v', type=int, default=64); a.add_argument('--stride-h', type=int, default=16); a.add_argument('--tracks'); a.add_argument('--grow', default='', help='more options for grow_track_graph, separated by commas: --grow=--coarse-mask-mode,support')
 a.add_argument('--workers', type=int, default=2); a.add_argument('--budget', type=float, default=1e9, help='stop starting batches after this many processor seconds'); a.add_argument('--wall', type=float, default=1e9, help='stop starting batches after this many seconds; run again to go on'); a.add_argument('--reach', type=float, default=6, help='0: seeds are drawn blindly, as --random-count does')
 a = a.parse_args(); os.makedirs(a.out + '/log', exist_ok=True); log = a.out + '/cost.json'; pred = f'{WORK}/input/{a.block}/pred.zarr/0'; n = block(a.block)['n']; T = a.tracks or a.out; db = f'{T}/tracks.dbm'
 env = {**os.environ, 'OMP_NUM_THREADS': '2', 'NUMBA_NUM_THREADS': '2'}
@@ -29,7 +29,8 @@ os.makedirs(f'{a.out}/tifxyz', exist_ok=True); done = len(glob.glob(f'{a.out}/lo
 import grow_track_graph as gtg, time
 t0 = time.time(); why = 'budget reached'
 from scipy.spatial import cKDTree
-t = gtg.PackedTracks(db + '.vctracks'); order = gtg.random_top_arclength_rows(t, random_seed=0, excluded=set(), top_fraction=a.top / 100)[0]
+t = gtg.PackedTracks(db + '.vctracks'); order = np.zeros(0, np.int64)
+for share in map(float, a.top.split(',')): order = np.concatenate([order, gtg.random_top_arclength_rows(t, random_seed=0, excluded=set(map(int, order)), top_fraction=share / 100)[0]])
 off = np.asarray(t.offsets); mid = np.asarray(t.coordinates)[(off[order] + off[order + 1]) // 2].astype(np.float32); free = ((mid >= 40) & (mid < n - 40)).all(1); print(a.block, 'tracks', t.track_count, 'seed tracks', len(order), flush=True)
 
 

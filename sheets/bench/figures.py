@@ -1,6 +1,6 @@
 """Side-by-side pictures of one block.
 
-usage: figures.py BLOCK OUT.png LABEL=FOLDER...  [--z Z] [--crop Y X SIZE]
+usage: figures.py BLOCK OUT LABEL=FOLDER...  [--z Z] [--crop Y X SIZE]      OUT.jpg writes OUT_cut.jpg and OUT_surface.jpg, anything else writes png
 
 OUT_cut.png      one XY slice of the tomography per method: every patch cuts the slice as a line, one colour per patch; the reference comes first
 OUT_surface.png  the three largest patches of each method, flattened: mean tomography within 1.5 voxels of the surface. Papyrus fibres should run without a break
@@ -56,7 +56,7 @@ def bar(w, text, size=22, h=34):
 
 def main(name, out, sets, z=None, width=900, top=3, crop=None):
     b = block(name); o, n = b['o'], b['n']; um = SCROLLS[b['scroll']]['um']; cm2 = (um * 1e-4) ** 2; V = ct(b['scroll']); z = n // 2 if z is None else z; I = grey(V.read((o[0] + z, o[0] + z + 1), (o[1], o[1] + n), (o[2], o[2] + n))[0], top=150)
-    r = np.load(f'{WORK}/ref/{name}.npz'); y0, x0, m = crop or (0, 0, n); I = I[y0:y0 + m, x0:x0 + m]; scale = max(1, round(1800 / m)); cols = []; rend = []
+    r = np.load(f'{WORK}/ref/{name}.npz'); y0, x0, m = crop or (0, 0, n); I = I[y0:y0 + m, x0:x0 + m]; scale = max(1, round(1800 / m)); cols = []; rend = []; name_ = lambda k: (f'{out[:-4]}_{k}.jpg',) if out.endswith('.jpg') else (f'{out}_{k}.png',)
     im = Image.fromarray(np.stack([I] * 3, -1)).resize((m * scale,) * 2, 2); d = ImageDraw.Draw(im); k = np.abs(r['x'][:, 0] - z) < 2.5; pal = [tuple(int(255 * q) for q in colorsys.hsv_to_rgb((s * .381966) % 1, .8, 1)) for s in range(len(r['rel']))]
     for (_, y, x), s, g in zip(r['x'][k], r['s'][k], r['ok'][k]): y, x = (y - y0 + .5) * scale, (x - x0 + .5) * scale; e = scale * (.9 if g else .45); d.ellipse([x - e, y - e, x + e, y + e], fill=pal[s] if g else (120, 120, 120))
     cols.append((im, f'reference (published meshes), one colour per layer; grey: not judged'))
@@ -70,8 +70,8 @@ def main(name, out, sets, z=None, width=900, top=3, crop=None):
     P = [np.vstack([np.asarray(bar(width, t, 20)), np.asarray(im.resize((width, width), 1))]) for im, t in cols]; k = 3 if len(P) > 4 else len(P)
     while len(P) % k: P.append(np.full_like(P[0], 255))
     head = bar(width * k, f"{b['scroll']}, block {name}: z {o[0] + z}, y {o[1] + y0}-{o[1] + y0 + m}, x {o[2] + x0}-{o[2] + x0 + m}, voxel {um} um ({m * um / 1000:.1f} mm wide)", 24, 40)
-    Image.fromarray(np.vstack([np.asarray(head)] + [np.hstack(P[i:i + k]) for i in range(0, len(P), k)])).save(out + '_cut.png')
-    Image.fromarray(np.vstack([np.vstack([np.asarray(bar(R.shape[1], f'{t}: its {top} largest patches', 26, 42)), np.stack([R] * 3, -1)]) for t, R in rend])).resize((width * top * 2 // 3, sum(R.shape[0] + 42 for _, R in rend) * 2 // 3), 1).save(out + '_surface.png')
+    Image.fromarray(np.vstack([np.asarray(head)] + [np.hstack(P[i:i + k]) for i in range(0, len(P), k)])).save(*name_('cut'), quality=85)
+    Image.fromarray(np.vstack([np.vstack([np.asarray(bar(R.shape[1], f'{t}: its {top} largest patches', 26, 42)), np.stack([R] * 3, -1)]) for t, R in rend])).resize((width * top * 2 // 3, sum(R.shape[0] + 42 for _, R in rend) * 2 // 3), 1).save(*name_('surface'), quality=85)
 
 
 if __name__ == '__main__':

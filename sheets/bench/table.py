@@ -1,6 +1,8 @@
 """Tables over all blocks of one role, from WORK/results.
 
-usage: table.py METHOD... [--role measure|tune] [--area 0.1] [--ref trusted|all] [--per-block]      METHOD is the NAME given to score.py; the first one is the first row
+usage: table.py METHOD... [--role measure|tune|atlas] [--area 0.1] [--ref trusted|all] [--per-block] [--md]
+
+METHOD is the NAME given to score.py, or NAME=LABEL; the first one is the first row. --md prints markdown: the tables of README.md, or with --per-block one row per block.
 
 Every block has the same weight. A block where a method returned nothing counts as zero coverage and zero area. Purity is the mean over the blocks where the method
 has a judged patch, and the number of such blocks is printed.
@@ -14,8 +16,22 @@ def load(b, m):
     f = f'{WORK}/results/{b}/{m}.json'; return json.load(open(f)) if os.path.isfile(f) else None
 
 
+def markdown(ms, role, area, all_, per):
+    k = area + ('_all' if all_ else ''); B = [b['id'] for b in blocks(role)]; pc = lambda v, d=1: '-' if v is None else f'{100 * v:.{d}f} %'; zero = dict(patches=0, unique=0, coverage=0, mixed=0, judged=0, largest=0); lab = [m.split('=', 1)[-1] for m in ms]; X = {}
+    for m in ms:
+        for b in B: R = load(b, m.split('=')[0]); X[m, b] = {**zero, **((R or {}).get(k) or {}), 'cost': (R or {}).get('cost') or {}, 'run': R is not None}
+    if per:
+        print('| block | ' + ' | '.join(f'{l}: purity, mixed, covered, cm²' for l in lab) + ' |\n|---' + '|---' * len(ms) + '|')
+        for b in B: print(f'| {b} | ' + ' | '.join(f"{pc(x.get('purity') if x['judged'] else None)}, {x['mixed']}/{x['judged']}, {pc(x['coverage'], 0)}, {x['unique']:.1f}" if x['run'] else 'not run' for x in (X[m, b] for m in ms)) + ' |')
+        return
+    print('| | area, repeats counted once | purity: mean, worst block | mixed patches | reference covered: mean, worst block | processor time | area per processor hour | memory |\n|---|---|---|---|---|---|---|---|')
+    for m, l in zip(ms, lab):
+        x = [X[m, b] for b in B if X[m, b]['run']]; p = [q['purity'] for q in x if q['judged']]; c = [q['coverage'] for q in x]; u = [q['unique'] for q in x]; t = [q['cost']['cpu_s'] for q in x if q['cost'].get('cpu_s')]; full = len(t) == len(x)
+        print(f"| {l} | {np.mean(u):.1f} cm² | {pc(np.mean(p) if p else None)}, {pc(min(p) if p else None)} | {sum(q['mixed'] for q in x)} of {sum(q['judged'] for q in x)} | {pc(np.mean(c), 0)}, {pc(min(c), 0)} | " + (f"{np.mean(t):.0f} s | {sum(u) / sum(t) * 3600:.0f} cm² | {max(q['cost']['rss_gb'] for q in x):.1f} GB |" if full else 'not known | - | - |') + ('' if len(x) == len(B) else f' <!-- {len(x)} of {len(B)} blocks -->'))
+
+
 def main(ms, role, area, all_, per):
-    k = area + ('_all' if all_ else ''); B = [b['id'] for b in blocks(role)]; out = []
+    ms = [m.split('=')[0] for m in ms]; k = area + ('_all' if all_ else ''); B = [b['id'] for b in blocks(role)]; out = []
     if per:
         print(HEAD)
         for b in B:
@@ -31,5 +47,5 @@ def main(ms, role, area, all_, per):
 
 
 if __name__ == '__main__':
-    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); a.add_argument('methods', nargs='+'); a.add_argument('--role', default='measure'); a.add_argument('--area', default='0.1'); a.add_argument('--ref', default='trusted'); a.add_argument('--per-block', action='store_true'); a = a.parse_args()
-    main(a.methods, a.role, a.area, a.ref == 'all', a.per_block)
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); a.add_argument('methods', nargs='+'); a.add_argument('--role', default='measure'); a.add_argument('--area', default='0.1'); a.add_argument('--ref', default='trusted'); a.add_argument('--per-block', action='store_true'); a.add_argument('--md', action='store_true'); a = a.parse_args()
+    (markdown if a.md else main)(a.methods, a.role, a.area, a.ref == 'all', a.per_block)
