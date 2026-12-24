@@ -13,7 +13,7 @@ DEFAULT = dict(
     tie=100., cross=10., touch=1.,                   # same sheet: inside a fragment, across blocks, between fragments that touch
     step=.15, order=2., wide=1.6, double=6.5,                    # next sheet: +1 expected, order never broken; gaps wider than this many pitches may hide a sheet; doubt: weight of +1 where the fit counts more;
                                                     # double: gap in voxels under which two surfaces may be the two faces of one sheet
-    doubt=.25, prior=.06, trust=40., own=0., local=0., around=1., steady=.75, long=8)                 # vote of the fit, and how much more it counts where the fit already rides on a sheet
+    doubt=.25, prior=.2, trust=40., own=0., local=0., around=1., steady=.75, long=8)                 # vote of the fit, and how much more it counts where the fit already rides on a sheet
 INSIDE, TOUCH, CROSS, NEXT = range(4)
 log = lambda *a: print(*a, file=sys.stderr, flush=True)
 
