@@ -229,7 +229,7 @@ slices left out).
 The slabs and the two whole scans were run a few hours before the last change of the test for the core. We checked that the final program takes the same decision (the core is inside; outside for the fragment PHerc0343P),
 and on the tuning slab that it gives the same winding numbers to the byte. The slab 1728 to 2880 was run by the reviewer with an earlier version, and its work files were gone, so it was not checked.
 
-PROTOCOL.md is left as it was frozen; this section belongs to its section 8. The two columns *area judged* and *off the layer* and the four extra blocks were added on the same day.
+The same changes are listed in section 8 of [PROTOCOL.md](PROTOCOL.md). The two columns *area judged* and *off the layer* and the four extra blocks were added on the same day.
 
 ## Pictures
 

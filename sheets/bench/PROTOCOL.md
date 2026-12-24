@@ -91,9 +91,13 @@ The headline is the plain mean over all measured blocks, each block with the sam
 
 ## 8. Changes after the freeze
 
-Nothing in sections 1 to 6 changed: blocks, reference, thresholds and formulas are those of commit `96f67c9`. Additions:
+Blocks, thresholds and formulas are those of commit `96f67c9`. The reference of PHerc0139 was corrected on 24 December 2026, see the end of this list. Additions:
 
 - **Extra blocks for ATLAS-30K** (`role: atlas`, `draw_atlas.py`, seed 20261224). The data set covers chosen windows of each scroll. Five of the nine measured blocks hold no ATLAS-30K patch and two hold almost none on the reference, so the main table says nothing about its quality. One block per scroll was drawn by the same rules among those with 5 cm² or more of ATLAS-30K. They are reported apart and do not enter the means.
 - **Rivals tuned on all four tuning blocks**, not only on 0139-t1 (`RIVALS.md`). The track graph now goes on to shorter seed tracks when the longest 10 % are used up, so it always spends its budget or all its seeds.
 - **A second row for the track graph** with tracks twice as dense. On the tuning blocks it covers more but its purity is 98.8 %, below the 99 % that section 6 asks for, so the rule picks the sparser one. Both rows are shown.
 - **`support.py`**: share of the patch area that lies on the prediction, which needs no reference. Added after GrowPatch patches were seen to cut across sheets. It is reported apart and changes no other number.
+- **Correction, 24 December 2026: the axis of PHerc0139.** The program had scaled an axis that belongs to another scan of the scroll, so it was 7 to 11 mm off. It is now carried over between the two scans, and the references of 0139-1, 0139-2, 0139-t1 and A0139 were built again. No purity of a rival moved by more than 0.8 points and no coverage by more than 1.
+- **One rule of section 2 is broken.** With the right axis, the axis passes 107 voxels from block 0139-1, and the rule asks for 150. The block was kept, because it was already drawn and published. The draw used the wrong axis too, so with the right one it might have come out differently.
+- **The nine blocks are no longer strictly unseen for `sheets.py`.** The correction showed that the program left 0139-1 half empty because it looked for the core inside the box. The program was changed. The change was tuned on the tuning slab only, but the need for it came from two measured blocks.
+- **Two new columns**, *area judged* and *off the layer*, and **four extra blocks**, reported apart. They change no other number.
