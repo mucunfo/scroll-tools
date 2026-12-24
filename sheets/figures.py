@@ -4,7 +4,7 @@
     python figures.py section OUT CT_ZARR Z picture.jpg --zoom Y0:Y1 X0:X1     one slice: CT, and every sheet in its own colour
     python figures.py opened  OUT CT_ZARR SHEET picture.jpg [--detail COL]     one sheet: where it lies in the scroll, and laid flat
 
-CT_ZARR has the voxels of the prediction at level 0 (level 1 = half as many, and so on). Needs Pillow besides the needs of sheets.py.
+CT_ZARR is the volume that index.json names; the level on which the prediction was made is read from there too. Needs Pillow besides the needs of sheets.py.
 """
 import argparse, json, os
 from collections import OrderedDict
@@ -19,6 +19,7 @@ from volume import Store
 
 COLOURS = [(255, 82, 82), (64, 196, 255), (255, 214, 0), (178, 118, 255), (0, 230, 150), (255, 145, 40), (255, 120, 215), (150, 235, 60), (90, 130, 255), (0, 225, 225)]
 WHITE = (255, 255, 255)
+BASE = 0                            # level of CT_ZARR that has the voxels of the prediction; levels below count from it
 
 
 def colours(sheets):
@@ -38,7 +39,7 @@ def levels(a): return np.percentile(a[a > 0], (2, 99.6)) if (a > 0).any() else (
 
 def slice_of(ct, z, box, level, size, top=255):
     """CT slice of box ((y0, y1), (x0, x1)) in voxels of level 0, resized to size (w, h)"""
-    f = 2 ** level; a = plane(ct, level, z // f, [[v // f for v in b] for b in box], 1); return Image.fromarray(grey(a, *levels(a), top)).resize(size, Image.LANCZOS).convert('RGB')
+    f = 2 ** level; a = plane(ct, BASE + level, z // f, [[v // f for v in b] for b in box], 1); return Image.fromarray(grey(a, *levels(a), top)).resize(size, Image.LANCZOS).convert('RGB')
 
 
 def lines(im, out, sheets, colour, z, box, width, up=1):
@@ -76,7 +77,7 @@ class Volume:
     """CT values at scattered points, by the chunk, the last ones kept"""
 
     def __init__(self, path, level, keep=250):
-        self.s = Store(path); self.f = 2 ** level; self.level = level; m = json.loads(self.s(f'{level}/.zarray')); self.C = m['chunks']; self.sep = m.get('dimension_separator', '.'); self.cod = numcodecs.get_codec(m['compressor']) if m['compressor'] else None; self.t = m['dtype']; self.keep = keep; self.old = OrderedDict()
+        self.s = Store(path); self.f = 2 ** level; self.level = BASE + level; m = json.loads(self.s(f'{self.level}/.zarray')); self.C = m['chunks']; self.sep = m.get('dimension_separator', '.'); self.cod = numcodecs.get_codec(m['compressor']) if m['compressor'] else None; self.t = m['dtype']; self.keep = keep; self.old = OrderedDict()
 
     def chunk(self, i):
         if i in self.old: return self.old[i]
@@ -113,7 +114,7 @@ def flat(sheet, up, ct, level, cols, step, px, deep=(-1, 0, 1)):
 def opened(a):
     idx = index(a.out); um = idx['voxel_um']; s = next(e for e in idx['sheets'] if e['name'] == a.what); d0 = f'{a.out}/sheets/{a.what}'; up = idx['per_prediction_voxel']; Z, _, X = grid(d0, up); ok = X > 0; step = round(1 / json.load(open(f'{d0}/meta.json'))['scale'][0] / up)
     z = int(np.bincount(Z[ok].astype(int)).argmax()) if a.z is None else a.z; box = outline(idx['sheets'], z); W, gap = 1800, 14; red = {a.what: (255, 70, 60)}; use = np.flatnonzero(ok.any(0)); c0, c1 = use[0], use[-1] + 1
-    side = 620; w = round(side * (box[1][1] - box[1][0]) / (box[0][1] - box[0][0])); where = lines(slice_of(a.ct, z, box, 1, (w, side), 170), a.out, [s], red, z, box, 2)
+    side = 620; w = round(side * (box[1][1] - box[1][0]) / (box[0][1] - box[0][0])); where = lines(slice_of(a.ct, z, box, 1, (w, side), 170), a.out, [s], red, z, box, 2, up)
     n = a.rows; wide = W - w - gap; per = -(-(c1 - c0) // n); px = step // 2; strip = flat(d0, up, a.ct, 1, (c0, c1), step, px); lo, hi = levels(strip); k = wide / (per * step / px); rows = []
     for i in range(n):
         q = strip[:, i * per * step // px:(i + 1) * per * step // px]; q = np.pad(q, ((0, 0), (0, per * step // px - q.shape[1]))); rows.append(Image.fromarray(grey(q[np.flatnonzero(q.any(1))[0]:np.flatnonzero(q.any(1))[-1] + 1], lo, hi))); rows[-1] = rows[-1].resize((wide, round(rows[-1].height * k)), Image.LANCZOS)
@@ -131,7 +132,7 @@ def opened(a):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); p.add_argument('kind', choices=('section', 'opened')); p.add_argument('out'); p.add_argument('ct'); p.add_argument('what', metavar='Z or SHEET'); p.add_argument('picture')
     p.add_argument('--zoom', nargs=2, metavar=('Y0:Y1', 'X0:X1')); p.add_argument('--rows', type=int, default=4, help='opened: rows the sheet is cut into'); p.add_argument('--detail', type=int, help='opened: grid column in the middle of the close-up'); p.add_argument('--z', type=int, help='opened: height of the slice')
-    a = p.parse_args(); im = {'section': section, 'opened': opened}[a.kind](a); im.save(a.picture, quality=90); print(a.picture, im.size, f'{os.path.getsize(a.picture) / 1e6:.2f} MB')
+    global BASE; a = p.parse_args(); BASE = index(a.out).get('volume_level') or 0; im = {'section': section, 'opened': opened}[a.kind](a); im.save(a.picture, quality=90); print(a.picture, im.size, f'{os.path.getsize(a.picture) / 1e6:.2f} MB')
 
 
 if __name__ == '__main__': main()

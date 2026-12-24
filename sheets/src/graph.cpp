@@ -146,10 +146,18 @@ static Axis behind(const vector<Probe>& P, double gap) {
 static double backs(const Axis& A, const vector<Probe>& P) { double s = 0, w = 0; for (auto& a : P) { double y, x; A.at(a.z, y, x); y = a.y - y; x = a.x - x; s += a.w * (y * a.ny + x * a.nx) / (hypot(y, x) + 1e-6); w += a.w; } return s / max(w, 1e-9); }
 
 // A real core has papyrus close by on every side that turns its back on it. Mean of the four worst of 16 directions, within `reach` voxels:
-// 0.76 or more in 21 boxes that hold the core of PHerc0139 at least 200 voxels from their rim, below 0.18 in 171 boxes that do not hold it
+// 0.76 or more in 21 boxes that hold the core of PHerc0139 at least 200 voxels from their rim, 0.14 at most in 171 boxes that do not hold it
 static double enclosed(const Axis& A, const vector<Probe>& P, double reach) {
     double s[16] = {}, w[16] = {}, all = 0; for (auto& a : P) { double y, x; A.at(a.z, y, x); y = a.y - y; x = a.x - x; double d = hypot(y, x); if (d >= reach) continue; double q = a.w / (50 + d); int k = (int)((atan2(y, x) + M_PI) * 8 / M_PI) & 15; s[k] += q * max(-1., min(1., (y * a.ny + x * a.nx) / 150)); w[k] += q; all += q; }
     for (int k = 0; k < 16; k++) s[k] /= max(w[k], all / 40 + 1e-9); sort(s, s + 16); return (s[0] + s[1] + s[2] + s[3]) / 4;
+}
+
+// Does a side of the box cut through papyrus? Papyrus in the outermost 64 voxels of the worst of the four sides, against the mean of all such slices.
+// 0 to 0.13 when the whole outline of a scroll is in the box (three scans), 0.91 or more in 210 boxes cut out of PHerc0139
+static double cut(const vector<Probe>& P) {
+    double lo[2] = {1e9, 1e9}, hi[2] = {-1e9, -1e9}, s[4] = {}, all = 0; for (auto& a : P) { lo[0] = min(lo[0], (double)a.y); hi[0] = max(hi[0], (double)a.y); lo[1] = min(lo[1], (double)a.x); hi[1] = max(hi[1], (double)a.x); }
+    for (auto& a : P) { all += a.w; if (a.y < lo[0] + 64) s[0] += a.w; if (a.y > hi[0] - 64) s[1] += a.w; if (a.x < lo[1] + 64) s[2] += a.w; if (a.x > hi[1] - 64) s[3] += a.w; }
+    return max(max(s[0], s[1]) * (hi[0] - lo[0]), max(s[2], s[3]) * (hi[1] - lo[1])) / max(64 * all, 1e-9);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -282,9 +290,9 @@ struct Scroll {
     void read_atoms(bool own_axis) {
         n = S.base.back(); th.resize(n); area.resize(n); dead.assign(n, 0); sig.assign(n, 1); vector<Probe> all; parallel(S.file.size(), P.threads, [&](size_t b) { vector<Atom> a; vector<SurfelQ> q; S.atoms(b, a); S.surfels(b, q); for (u32 i = 0; i < a.size(); i++) { area[S.base[b] + i] = a[i].area; float v = 0; for (u32 k = 0; k < a[i].count; k++) v += q[a[i].first + k].cnt; dead[S.base[b] + i] = v > 4.4f * a[i].area && fabsf(a[i].n[0]) < .2f && max(fabsf(a[i].n[1]), fabsf(a[i].n[2])) > .95f; } });
         if (own_axis) { probes(all); axis = find_axis(all, 400); if (axis.z.empty()) throw runtime_error("too little papyrus to find the axis: give one"); } look_out(); if (!own_axis) return; for (int k = 0; k < 2; k++) { probes(all); find_core(axis, all); look_out(); }
-        probes(all); sort(all.begin(), all.end(), by_place); Axis in = axis; double q = backs(in, all), ring = enclosed(in, all, 400); axis = behind(all, 150); look_out(); probes(all); double o = backs(axis, all);
-        outside = ring < 0.4;
-        if (getenv("SHEETS_VERBOSE")) fprintf(stderr, "core in the box: %.3f look away from it, %.2f on its worst sides; core behind the box, y %.0f x %.0f: %.3f. Taken: %s\n", q, ring, axis.y[0], axis.x[0], o, outside ? "behind" : "in"); if (getenv("SHEETS_AXIS_ONLY")) throw runtime_error("axis only");
+        probes(all); sort(all.begin(), all.end(), by_place); Axis in = axis; double q = backs(in, all), ring = enclosed(in, all, 400), side = cut(all); axis = behind(all, 150); look_out(); probes(all); double o = backs(axis, all);
+        outside = ring < 0.4 && !(side < 0.5 && q > o);   // the core of a crushed scroll may be flat, but it is in the box if no side of the box cuts papyrus
+        if (getenv("SHEETS_VERBOSE")) fprintf(stderr, "core in the box: %.3f look away from it, %.2f on its worst sides; sides of the box cut papyrus: %.2f; core behind the box, y %.0f x %.0f: %.3f. Taken: %s\n", q, ring, side, axis.y[0], axis.x[0], o, outside ? "behind" : "in"); if (getenv("SHEETS_AXIS_ONLY")) throw runtime_error("axis only");
         if (!outside) { axis = in; look_out(); }
     }
     void crumbs(u32 few, float least) {
