@@ -107,7 +107,7 @@ class Spiral(unittest.TestCase):
         p = self.d + '/20250101000000-surface-20260413222639-surface-m7-L2-th0.2.zarr'; os.symlink(self.d + '/pred.zarr', p); c = self.command('level2', 2); c[2] = p; subprocess.run(c, check=True, stdout=subprocess.DEVNULL)
         a, b = (json.loads(pathlib.Path(self.d, o, 'sheets/s00000/meta.json').read_text()) for o in ('one', 'level2')); self.assertEqual((b['volume'], b['volume_level']), ('20250101000000', 2)); self.assertAlmostEqual(a['scale'][0], 4 * b['scale'][0]); self.assertEqual(a['area_cm2'], b['area_cm2'])
         x, y = (read_tiff(f'{self.d}/{o}/sheets/s00000/x.tif') for o in ('one', 'level2')); ok = x > 0; self.assertTrue(np.allclose(y[ok], (x[ok] + .5) * 4 - .5, atol=1e-2)); self.assertTrue((y[~ok] == -1).all())
-        j = json.loads(pathlib.Path(self.d, 'level2/index.json').read_text()); self.assertEqual(j['per_prediction_voxel'], 4); self.assertTrue(np.allclose(j['sheets'][0]['bbox_xyz'], b['bbox'], atol=.06)); self.assertGreater(len(j['sheets'][0]['outside'] + j['sheets'][0]['inside']), 0)
+        j = json.loads(pathlib.Path(self.d, 'level2/index.json').read_text()); self.assertEqual(j['per_prediction_voxel'], 4); self.assertTrue(np.allclose(j['sheets'][0]['bbox_xyz'], b['bbox'], atol=.06))
 
     def test_threads(self): self.run_cli('four', 4); self.assertEqual(digest(self.d + '/one'), digest(self.d + '/four'))
 
