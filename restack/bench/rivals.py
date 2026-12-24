@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""The two point-by-point repairs restack is compared with, on a fit with one tifxyz per turn.
+"""The two point-by-point repairs restack is compared with, on the same mesh nodes.
 
     python bench/rivals.py --fit FIT --pred PREDICTION.zarr --z 4480 4864 --out OUT        -> OUT/snap  OUT/snap_unstack
 
 snap          every node alone goes to the nearest predicted sheet along its normal, 16 voxels at most, then a 5 x 5 median filter
 snap_unstack  after that, of two turns closer than 3 voxels one goes back towards the room between its neighbours (our reading of the usual stacking repair)
-Same prediction, same mesh density as restack."""
+Same prediction, same mesh density as restack.  One tifxyz per turn comes out, for a one-grid fit too."""
 import argparse, os, sys
 import numpy as np
 from scipy import ndimage as ni
@@ -40,4 +40,7 @@ if __name__ == '__main__':
     G = C.seat(S, dict(strain=np.ones(m), K=np.zeros(len(S['c']), int), off=0.), fit, gmin=-99., verbose=False); X, M, psi = C.nodes([{k: v for k, v in g.items() if k != 'P'} for g in G]); s = snap(S, G)      # no papyrus given to seat: the fit itself, on the finer grid
     for name, v in (('snap', s), ('snap_unstack', unstack(X, M, psi, s))):
         p = 0
-        for g, h in zip(fit['grids'], G): n = int(h['ok'].sum()); d = np.zeros(h['ok'].shape, np.float32); d[h['ok']] = v[p:p + n]; p += n; meta = dict(g['meta'], winding=g['w'], scale=[1 / g['step'] * h['f']] * 2); io.write_tifxyz(f'{a.out}/{name}/w{g["w"]:03d}', np.where(h['ok'][..., None], h['P0'] + h['N'] * d[..., None], -1), meta)
+        for g, h in zip(fit['grids'], G):
+            n = int(h['ok'].sum()); d = np.zeros(h['ok'].shape, np.float32); d[h['ok']] = v[p:p + n]; p += n; P = np.where(h['ok'][..., None], h['P0'] + h['N'] * d[..., None], -1); w = g['w']
+            if w is None: c = slice(g['core'][0] * h['f'], g['core'][1] * h['f'] + 1); P = P[:, c]; w = int(np.floor(np.median(h['psi'][:, c][h['ok'][:, c]]))) if h['ok'][:, c].any() else None      # one turn of a one-grid fit, without the columns it shares with the next
+            if w is not None: io.write_tifxyz(f'{a.out}/{name}/w{w:03d}', P, dict(winding=w, scale=[h['f'] / g['step']] * 2))

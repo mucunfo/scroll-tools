@@ -13,8 +13,9 @@ kept     share of the points that were right in the first fit and still are
 chance   own3 after every piece is pushed 0 to 40 voxels along the normal of the fit: what a random surface scores
 stacked  share of mesh nodes less than 3 voxels from the next turn"""
 import argparse, json, os, sys
-import numpy as np
+import numpy as np, tifffile
 from scipy import ndimage as ni, sparse as sp
+from scipy.spatial import cKDTree
 from scipy.sparse.csgraph import breadth_first_order
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from restacklib import fit as F, io, native as N
@@ -75,7 +76,7 @@ def own(M, fit, x, i, t):
 if __name__ == '__main__':
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); a.add_argument('fit', nargs='+'); a.add_argument('--ref', required=True, help='folder of tifxyz segments, or with --lines of fibre json files'); a.add_argument('--z', nargs=2, type=int, required=True); a.add_argument('--umbilicus')
     a.add_argument('--hand', type=int, choices=(1, -1), help='as in restack.py; default: what a restack output among the fits was made with, or read from the first fit'); a.add_argument('--lines', type=float, metavar='SCALE', help='the reference is hand-traced fibres; voxels of the fit per unit of their coordinates, e.g. 0.25')
-    a.add_argument('--radius', action='store_true', help='also by distance from the axis, in quarters of the reference points'); a.add_argument('--save', help='npz with the hits of every fit, point by point'); a = a.parse_args(); ax = F.Axis.load(a.umbilicus) if a.umbilicus else None; ref = None
+    a.add_argument('--radius', action='store_true', help='also by distance from the axis, in quarters of the reference points'); a.add_argument('--stability', action='store_true', help='also by the value of stability.tif at the mesh node next to each point: how often is the mesh right there?'); a.add_argument('--save', help='npz with the hits of every fit, point by point'); a = a.parse_args(); ax = F.Axis.load(a.umbilicus) if a.umbilicus else None; ref = None
     hand = a.hand or next((json.load(open(f'{d}/report.json'))['hand'] for d in a.fit if os.path.isfile(f'{d}/report.json')), None); H = {}
     for d in a.fit:
         f = F.load(F.Frame(d, ax, hand), *a.z); ax, hand = f['axis'], f['hand']; M = f['pos'], f['nor'], f['psi']
@@ -85,4 +86,11 @@ if __name__ == '__main__':
     if a.radius:
         r = np.hypot(*(x[:, [2, 1]] - ax(x[:, 0])).T); q = np.percentile(r, [0, 25, 50, 75, 100])
         for l, u in zip(q[:-1], q[1:]): k = (r >= l) & (r <= u); print(f'  {l:.0f} to {u:.0f} voxels from the axis: ' + '  '.join(f'{os.path.basename(d.rstrip("/"))} {h[k].mean():.3f}' + (f' (kept {h[k & H[a.fit[0]]].mean():.3f})' if d != a.fit[0] else '') for d, h in H.items()))
+    for d in a.fit if a.stability else ():
+        if not io.fit_folders(d) or not os.path.isfile(f'{io.fit_folders(d)[0][1]}/stability.tif'): continue
+        G = F.load(F.Frame(d, ax, hand), *a.z)['grids']; v = {}; X, V = [], []
+        for g in G:
+            q = v.get(g['folder']); q = v.setdefault(g['folder'], tifffile.imread(g['folder'] + '/stability.tif')) if q is None else q; n, m = g['ok'].shape; X.append(g['P'][g['ok']][:, ::-1]); V.append(q[g['r0']:g['r0'] + n, g['c0']:g['c0'] + m][g['ok']])
+        V = np.concatenate(V)[cKDTree(np.concatenate(X)).query(x, workers=2)[1]] / 255.; print(f'{d}, by stability')
+        for l, u in ((0, .2), (.2, .5), (.5, .8), (.8, .95), (.95, 1.01)): k = (V >= l) & (V < u); print(f'  {l:.2f} to {min(u, 1):.2f}: {100 * k.mean():4.1f}% of the points; right ' + ', '.join(f'{100 * h[k].mean():.0f}% ({os.path.basename(e.rstrip("/"))})' for e, h in H.items())) if k.any() else None
     if a.save: np.savez(a.save, x=x, piece=i, **{f'hit{j}': h for j, h in enumerate(H.values())})

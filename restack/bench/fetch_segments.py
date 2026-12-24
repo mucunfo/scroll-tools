@@ -16,5 +16,5 @@ if __name__ == '__main__':
         if not t: continue
         d = f'{out}/{s.split("/")[-2]}'; os.makedirs(d, exist_ok=True); n += 1
         for f in ('x.tif', 'y.tif', 'z.tif', 'meta.json'):
-            if not os.path.isfile(f'{d}/{f}'): b = get(S3 + t[0] + f); open(f'{d}/{f}', 'wb').write(b)
-    print(f'{n} segments in {out}')
+            if not os.path.isfile(f'{d}/{f}'): b = get(S3 + t[0] + f); open(f'{d}/{f}.part', 'wb').write(b); os.replace(f'{d}/{f}.part', f'{d}/{f}')
+    open(f'{out}/complete', 'w').close(); print(f'{n} segments in {out}')

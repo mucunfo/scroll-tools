@@ -37,10 +37,15 @@ def plan(frame, vol, z0, z1, a):
     return out
 
 
-def solve_band(read, fit, z0, z1, o, prev=None, cache=None, mode='number'):
+def solve_band(read, fit, z0, z1, o, prev=None, cache=None, mode='number', file=None):
+    """-> pieces, numbers.  file: where the numbers are kept, so that another --mode or --refine does not solve again"""
     S = C.pieces(read, fit, z0, z1, o, cache=cache)
     if S is None: return None, None
-    votes = C.carry(S, fit, prev) if prev else None; R = C.number(S, o, votes=votes); R['stable'] = C.stability(S, R, o, votes=votes); return S, C.local(S, R) if mode == 'local' else R
+    if file and os.path.isfile(file): d = np.load(file); R = {k: d[k] if d[k].ndim else d[k].item() for k in d.files}; C.log('  numbers solved before')
+    else:
+        votes = C.carry(S, fit, prev) if prev else None; R = C.number(S, o, votes=votes); R['stable'] = C.stability(S, R, o, votes=votes); R = dict(K=R['K'].astype(np.int16), held=R['step'] > .5, **{k: R[k] for k in ('off', 'strain', 'stable', 'energy', 'steady', 'riding', 'moved')}, kept=-1. if R['kept'] is None else R['kept'])
+        if file: np.savez(file + '.tmp.npz', **R); os.replace(file + '.tmp.npz', file)
+    return S, C.local(S, R) if mode == 'local' else R
 
 
 def key(*v): return hashlib.sha1(json.dumps(v, sort_keys=True, default=str).encode()).hexdigest()[:12]
@@ -51,14 +56,14 @@ def folder(work, frame, vol, o=C.DEFAULT):
     f = f'{work}/{key(C.VERSION, frame.digest(), vol.path, vol.shape, {k: o[k] for k in C.BLOCK})}'; os.makedirs(f, exist_ok=True); return f
 
 
-def one_band(frame, vol, p, q, prev, a, o, blocks, file):
+def one_band(frame, vol, p, q, prev, a, o, blocks, numbers, file):
     """solve one band and leave it on disk: valid nodes only"""
-    t = time.time(); fit = F.load(frame, p, q); S, R = solve_band(vol.read, fit, p, q, o, prev, blocks, a.mode); D, parts = {}, []; info = dict(z=[p, q], nodes=len(fit['pos']))
+    t = time.time(); fit = F.load(frame, p, q); S, R = solve_band(vol.read, fit, p, q, o, prev, blocks, a.mode, numbers); D, parts = {}, []; info = dict(z=[p, q], nodes=len(fit['pos']))
     if S is not None:
-        G = C.seat(S, R, fit, refine=a.refine, offset=a.offset); C.confidence(G, S, R, fit)
+        pieces = len(S['tile']); S = {k: S[k] for k in ('c', 'n', 'area', 'node')}; G = C.seat(S, R, fit, refine=a.refine, offset=a.offset); C.confidence(G, S, R, fit)
         for g, h in zip(fit['grids'], G):
             ok = h['ok']; i = len(parts); parts.append(dict(w=g['w'], folder=g['folder'], r0=int(g['r0']), c0=int(g['c0']), core=[int(x) for x in g['core']] if 'core' in g else None, f=int(h['f']), shape=ok.shape)); D.update({f'{i}_ok': np.packbits(ok), f'{i}_z0': h['P0'][ok][:, 2], **{f'{i}_{k}': h[k][ok] for k in ('P', 'conf', 'shift', 'state')}})
-        k = S['c'][:, 0] > q - a.overlap; D.update(prev_c=S['c'][k], prev_n=S['n'][k], prev_K=R['K'][k].astype(np.int16)); info.update(pieces=len(S['tile']), energy=R['energy'].tolist(), fit_keeps_one_number=R['steady'], fit_rides_on=R['riding'], moved=R['moved'], kept_from_band_below=R['kept'])
+        k = S['c'][:, 0] > q - a.overlap; D.update(prev_c=S['c'][k], prev_n=S['n'][k], prev_K=R['K'][k].astype(np.int16)); info.update(pieces=pieces, energy=R['energy'].tolist(), fit_keeps_one_number=R['steady'], fit_rides_on=R['riding'], moved=R['moved'], kept_from_band_below=None if R['kept'] < 0 else R['kept'])
     info['seconds'] = round(time.time() - t, 1); np.savez(file + '.tmp.npz', info=json.dumps(dict(info=info, parts=parts)), **D); os.replace(file + '.tmp.npz', file)
 
 
@@ -74,7 +79,7 @@ def main(a):
             prev = None
             if not fresh:
                 d = np.load(files[-1]); prev = {k: d['prev_' + k] for k in 'cnK'} if 'prev_c' in d.files else None
-            one_band(frame, vol, p, q, prev, a, o, blocks if a.work else None, f); del prev
+            one_band(frame, vol, p, q, prev, a, o, blocks if a.work else None, f'{blocks}/numbers_{p}_{q}_{key(o, chain, a.overlap, None if fresh else a.mode)}.npz' if a.work else None, f); del prev
         files.append(f)
     rep = write_all(frame, B, files, a); infos = [json.loads(str(np.load(f)['info']))['info'] for f in files]
     if tmp: shutil.rmtree(tmp)

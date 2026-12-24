@@ -85,7 +85,7 @@ def trust(S, off, o=DEFAULT):
 
 
 def steady(S, o=DEFAULT):
-    """-> 0..1 per piece, and the share of all long pieces: is the count of the fit worth trusting here?  Measured on the papyrus itself: followed along one connected sheet, does the fit keep one number?"""
+    """-> 0..1 per piece (its surroundings), and the share over the whole band: is the count of the fit worth trusting here?  Measured on the papyrus itself: followed along one connected sheet, does the fit keep one number?"""
     m = len(S['tile']); node = S['node']; f = ni.median(S['phase'] - S['jump'], node, np.arange(m)); q = S['edge'][:, 2] == INSIDE; x, y, t = S['edge'][q][:, [0, 1, 3]].T
     a, b, t = np.r_[x, y], np.r_[y, x], np.r_[t, -t]; od = np.argsort(a, kind='stable'); a, b, t = a[od], b[od], t[od]; ptr = np.searchsorted(a, np.arange(m + 1)); n, comp = connected_components(coo_matrix((np.ones(len(a)), (a, b)), (m, m)), directed=False)
     P = np.full(m, 1 << 20); front = np.unique(comp, return_index=True)[1]; P[front] = 0
@@ -93,12 +93,12 @@ def steady(S, o=DEFAULT):
         c = ptr[front + 1] - ptr[front]; e = np.repeat(ptr[front] - np.r_[0, np.cumsum(c)[:-1]], c) + np.arange(c.sum()); k = P[b[e]] == 1 << 20; e = e[k]; P[b[e]] = P[a[e]] + t[e]; front = np.unique(b[e])
     w = np.bincount(node, S['area'], m); size = np.bincount(comp, minlength=n)[comp]; ok = (np.abs(f - P - ni.median(f - P, comp, np.arange(n))[comp]) < .5) * 1.; w = np.where(size >= o['long'], w, 0)
     g = S['tile'] - S['tile'].min(0); shp = g.max(0) + 1; i = np.ravel_multi_index(g.T, shp); blur = lambda v: ni.gaussian_filter(np.bincount(i, v, np.prod(shp)).reshape(shp).astype(np.float32), 2.).ravel()[i]; q = blur(w * ok) / np.maximum(blur(w), 1e-3)
-    return np.clip((q - o['steady']) / .15, 0, 1).astype(np.float32), float(np.sum(w * ok) / max(w.sum(), 1e-6))
+    return q.astype(np.float32), float(np.sum(w * ok) / max(w.sum(), 1e-6))
 
 
 def number(S, o=DEFAULT, use=None, votes=None, verbose=True):
     """winding of every surfel, integer gauge K (psi = K + angle/2pi).  use: mask over pieces; votes: (piece, W, weight) from outside, e.g. the band below"""
-    m = len(S['tile']); node, jump = S['node'], S['jump'].astype(np.float32); area = S['area'] / 60.; off = usual_offset(S); T0, rides = trust(S, off, o); keeps, share = steady(S, o); T = T0 * keeps[node]; k = np.ones(len(node), bool) if use is None else use[node]
+    m = len(S['tile']); node, jump = S['node'], S['jump'].astype(np.float32); area = S['area'] / 60.; off = usual_offset(S); T0, rides = trust(S, off, o); keeps, share = steady(S, o); T = T0 * np.clip((keeps - o['steady']) / .15, 0, 1)[node]; k = np.ones(len(node), bool) if use is None else use[node]
     sn, sv, sw = node[k], (S['phase'] - jump)[k], (o['prior'] * area * (1 + o['trust'] * T))[k]
     if votes is not None: assert (votes[2] >= 0).all(); sn, sv, sw = np.r_[sn, votes[0]], np.r_[sv, votes[1]], np.r_[sw, votes[2]]
     x, y, kind, t, t2, thin = S['edge'].T; w = S['weight']; q = np.ones(len(x), bool) if use is None else use[x] & use[y]; x, y, kind, t, t2, thin, w = (v[q] for v in (x, y, kind, t, t2, thin, w)); t, t2 = np.where((kind == NEXT) & (thin > 0), t - 1, t), np.where((kind == NEXT + 1) & (thin > 0), t2 + 1, t2)      # a very thin gap: two faces of one sheet, or two sheets
@@ -114,12 +114,12 @@ def number(S, o=DEFAULT, use=None, votes=None, verbose=True):
     riding, moved = (round(float(np.average(v, weights=area[k])), 3) for v in (rides[k], np.abs(K[k] - S['phase'][k]) > .75)); kept = None if votes is None else round(float((np.abs(W[votes[0]] - votes[1]) < .5).mean()), 3)
     if verbose: log(f'  the fit rides on {100 * riding:.0f}% of the papyrus (offset {off:.2f}) and keeps one number along {100 * share:.0f}% of the long pieces')
     if verbose: log(f'  {m if use is None else use.sum()} pieces, {len(x)} relations, {cuts} cuts, {time.time() - tt:.1f} s; energy {en[0]:.0f} -> {en[1]:.0f}; {100 * moved:.0f}% of the papyrus is on another turn than the fit says' + ('' if kept is None else f'; {100 * kept:.0f}% of what the band below has seen keeps its number'))
-    return dict(K=K, W=W, off=off, trust=T, step=T0, rides=rides, strain=strain, energy=en, steady=round(share, 3), riding=riding, moved=moved, kept=kept)
+    return dict(K=K, W=W, off=off, trust=T, step=T0, rides=rides, strain=strain, energy=en, keeps=keeps, steady=round(share, 3), riding=riding, moved=moved, kept=kept)
 
 
 def local(S, R):
     """the cautious answer: numbers of the fit, changed by one turn at most and never where the fit already is in step with the papyrus"""
-    f = np.rint(S['phase']).astype(int); return dict(R, K=np.where((np.abs(R['K'] - S['phase']) > 1.5) | ((R['step'] > .5) & (R['K'] != f)), f, R['K']))
+    f = np.rint(S['phase']).astype(int); return dict(R, K=np.where((np.abs(R['K'] - S['phase']) > 1.5) | (R['held'] & (R['K'] != f)), f, R['K']))
 
 
 def stability(S, R, o=DEFAULT, n=4, use=None, votes=None, seed=0):
@@ -154,7 +154,7 @@ def seat(S, R, fit, o=DEFAULT, refine=None, offset=0., dead=.5, soft=1.5, gmin=4
     refine: output nodes per input node (None: enough for a step of 7 to 16 voxels)
     -> list of dict(P, state, shift, moved) per grid; state 3 on papyrus, 2 interpolated inside a turn, 1 carried by the turns around, 0 no mesh"""
     G = fit['grids']; ok = R['strain'][S['node']] < strain_max; c = S['c'][ok]; K = R['K'][ok]; fx = F.angle(fit, c); w = S['area'][ok] / 60. * (1.05 - R['strain'][S['node']][ok]); d, lat, k = N.locate(fit['pos'], fit['nor'], fit['psi'], c, K + fx)
-    step = np.array([g['step'] for g in G]); g_ = k >= 0; g_[g_] = lat[g_] < np.maximum(12., .8 * step[fit['grid'][k[g_]]]); sure = (R.get('stable', np.ones(len(S['tile']))) * (1 - R['strain']))[S['node'][ok]][g_]; k, d, w = k[g_], d[g_] + offset, w[g_]; gi, row, col = fit['grid'][k], fit['row'][k], fit['col'][k]; od = np.argsort(gi, kind='stable'); gi, row, col, d, w, sure = (v[od] for v in (gi, row, col, d, w, sure)); cut = np.searchsorted(gi, np.arange(len(G) + 1)); out = []
+    step = np.array([g['step'] for g in G]); g_ = k >= 0; g_[g_] = lat[g_] < np.maximum(12., .8 * step[fit['grid'][k[g_]]]); sure = (R.get('stable', 1.) * (1 - R['strain']))[S['node'][ok]][g_]; k, d, w = k[g_], d[g_] + offset, w[g_]; gi, row, col = fit['grid'][k], fit['row'][k], fit['col'][k]; od = np.argsort(gi, kind='stable'); gi, row, col, d, w, sure = (v[od] for v in (gi, row, col, d, w, sure)); cut = np.searchsorted(gi, np.arange(len(G) + 1)); out = []
     for i, g in enumerate(G):
         f = finer(g['step'], refine); H, L = g['P'].shape[0], g['P'].shape[1]; P, Nn, psi, okm = g['P'], g['N'], g['psi'], g['ok'] & (g['P'][..., 2] > fit['z'][0] - 24) & (g['P'][..., 2] < fit['z'][1] + 24)
         if f > 1:                                                                # finer output grid: cells between valid corners
