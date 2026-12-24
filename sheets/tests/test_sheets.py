@@ -94,6 +94,20 @@ class Spiral(unittest.TestCase):
         subprocess.run([*self.command('two', 2), '--step', '14', '--set', 'touch=8'], check=True, stdout=subprocess.DEVNULL); self.assertEqual(at, [p.stat().st_mtime_ns for p in steps])   # only joined again, not solved again
         s = json.loads(pathlib.Path(self.d, 'two/index.json').read_text())['sheets']; self.assertEqual(sorted(e['name'] for e in s), sorted(os.listdir(self.d + '/two/sheets')))
 
+    def test_box_without_the_core(self):
+        """one side of the same scroll: the program must notice that the core is not in it, say so, and still never join two turns"""
+        r = subprocess.run(self.command('side', 2) + ['--y', '0:300'], check=True, capture_output=True, text=True); self.assertIn('core of the scroll does not seem to be in this box', r.stdout)
+        j = json.loads(pathlib.Path(self.d, 'side/index.json').read_text()); self.assertEqual(j['axis_from'], 'outside the box'); self.assertIsNone(j['handedness']); _, y, x = j['axis_zyx'][0]; self.assertGreater(y, 300); self.assertLess(abs(x - CENTRE[1]), 100); self.assertGreater(len(j['sheets']), 3)
+        for e in j['sheets']:
+            z, y, x = (read_tiff(f'{self.d}/side/sheets/{e["name"]}/{k}.tif') for k in 'zyx'); ok = x > 0; w = np.rint(winding(z[ok], y[ok], x[ok])).astype(int); self.assertGreater(np.bincount(w - w.min()).max() / len(w), .97, e['name'])
+        self.assertEqual(json.loads(pathlib.Path(self.d, 'one/index.json').read_text())['axis_from'], 'found')
+
+    def test_volume_coordinates(self):
+        """the name says that the prediction was made on level 2: the sheets are written in voxels of level 0, with the volume in meta.json"""
+        p = self.d + '/20250101000000-surface-20260413222639-surface-m7-L2-th0.2.zarr'; os.symlink(self.d + '/pred.zarr', p); c = self.command('level2', 2); c[2] = p; subprocess.run(c, check=True, stdout=subprocess.DEVNULL)
+        a, b = (json.loads(pathlib.Path(self.d, o, 'sheets/s00000/meta.json').read_text()) for o in ('one', 'level2')); self.assertEqual((b['volume'], b['volume_level']), ('20250101000000', 2)); self.assertAlmostEqual(a['scale'][0], 4 * b['scale'][0]); self.assertEqual(a['area_cm2'], b['area_cm2'])
+        x, y = (read_tiff(f'{self.d}/{o}/sheets/s00000/x.tif') for o in ('one', 'level2')); ok = x > 0; self.assertTrue(np.allclose(y[ok], (x[ok] + .5) * 4 - .5, atol=1e-2)); self.assertTrue((y[~ok] == -1).all())
+
     def test_threads(self): self.run_cli('four', 4); self.assertEqual(digest(self.d + '/one'), digest(self.d + '/four'))
 
     def test_killed_and_resumed(self):
@@ -104,6 +118,7 @@ class Spiral(unittest.TestCase):
             while p.poll() is None and not ready(): time.sleep(.01)
             self.assertIsNone(p.poll(), 'finished before it could be killed'); p.send_signal(signal.SIGKILL); p.wait()
         self.assertFalse(os.path.exists(self.d + '/killed/index.json')); self.run_cli('killed', 2); self.assertEqual(digest(self.d + '/one'), digest(self.d + '/killed'))
+        self.assertEqual(json.loads(pathlib.Path(self.d, 'killed/cost.json').read_text())['starts'], 3)      # the cost adds up all pieces
 
 
 if __name__ == '__main__': unittest.main()

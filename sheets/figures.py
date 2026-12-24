@@ -14,15 +14,11 @@ import numcodecs
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from view import cut, plane, read_tiff
+from view import cut, grid, index, plane
 from volume import Store
 
 COLOURS = [(255, 82, 82), (64, 196, 255), (255, 214, 0), (178, 118, 255), (0, 230, 150), (255, 145, 40), (255, 120, 215), (150, 235, 60), (90, 130, 255), (0, 225, 225)]
 WHITE = (255, 255, 255)
-
-
-def index(out):
-    with open(f'{out}/index.json') as f: return json.load(f)
 
 
 def colours(sheets):
@@ -45,12 +41,12 @@ def slice_of(ct, z, box, level, size, top=255):
     f = 2 ** level; a = plane(ct, level, z // f, [[v // f for v in b] for b in box], 1); return Image.fromarray(grey(a, *levels(a), top)).resize(size, Image.LANCZOS).convert('RGB')
 
 
-def lines(im, out, sheets, colour, z, box, width):
+def lines(im, out, sheets, colour, z, box, width, up=1):
     """draws the cut of every sheet with the height z; twice as fine and then reduced, so that the lines are smooth"""
     w, h = im.size; big = np.asarray(im.resize((2 * w, 2 * h), Image.BICUBIC)).copy(); k = 2 * w / (box[1][1] - box[1][0]); r = np.arange(-(width - 1), width + 1)
     for s in sheets:
         if not s['bbox_xyz'][0][2] <= z <= s['bbox_xyz'][1][2]: continue
-        q = np.unique(np.rint((cut(f'{out}/sheets/{s["name"]}', z) - [box[0][0], box[1][0]]) * k).astype(int), axis=0)
+        q = np.unique(np.rint((cut(f'{out}/sheets/{s["name"]}', z, up) - [box[0][0], box[1][0]]) * k).astype(int), axis=0)
         for dy in r:
             for dx in r: e = q + [dy, dx]; e = e[(e >= 0).all(1) & (e < [2 * h, 2 * w]).all(1)]; big[e[:, 0], e[:, 1]] = colour[s['name']]
     return Image.fromarray(big).resize((w, h), Image.LANCZOS)
@@ -70,8 +66,8 @@ def outline(sheets, z, margin=60):
 
 def section(a):
     idx = index(a.out); sheets = idx['sheets']; um = idx['voxel_um']; z = int(a.what); col = colours(sheets); box = outline(sheets, z); H = 1160; W = round(H * (box[1][1] - box[1][0]) / (box[0][1] - box[0][0]))
-    zoom = [[int(v) for v in b.split(':')] for b in a.zoom]; h = (H - 12) // 2; w = round(h * (zoom[1][1] - zoom[1][0]) / (zoom[0][1] - zoom[0][0])); im = Image.new('RGB', (W + 12 + w, H)); im.paste(lines(slice_of(a.ct, z, box, 1, (W, H), 120), a.out, sheets, col, z, box, 2), (0, 0))
-    small = slice_of(a.ct, z, zoom, 0, (w, h)); im.paste(small, (W + 12, 0)); im.paste(lines(Image.eval(small, lambda v: v * .6), a.out, sheets, col, z, zoom, 2), (W + 12, H - h)); d = ImageDraw.Draw(im); k = H / (box[0][1] - box[0][0])
+    zoom = [[int(v) for v in b.split(':')] for b in a.zoom]; h = (H - 12) // 2; w = round(h * (zoom[1][1] - zoom[1][0]) / (zoom[0][1] - zoom[0][0])); im = Image.new('RGB', (W + 12 + w, H)); im.paste(lines(slice_of(a.ct, z, box, 1, (W, H), 120), a.out, sheets, col, z, box, 2, idx['per_prediction_voxel']), (0, 0))
+    small = slice_of(a.ct, z, zoom, 0, (w, h)); im.paste(small, (W + 12, 0)); im.paste(lines(Image.eval(small, lambda v: v * .6), a.out, sheets, col, z, zoom, 2, idx['per_prediction_voxel']), (W + 12, H - h)); d = ImageDraw.Draw(im); k = H / (box[0][1] - box[0][0])
     d.rectangle([(zoom[1][0] - box[1][0]) * k, (zoom[0][0] - box[0][0]) * k, (zoom[1][1] - box[1][0]) * k, (zoom[0][1] - box[0][0]) * k], outline=WHITE, width=4)
     text(d, (16, 12), 'a line in one colour = one sheet', 34); text(d, (W + 26, 10), 'CT'); text(d, (W + 26, H - h + 10), 'CT + sheets'); bar(d, W - 24, H - 24, k / um * 1e4, 1, '1 cm'); bar(d, W + w - 12, H - 24, h / (zoom[0][1] - zoom[0][0]) / um * 1e3, 1, '1 mm'); return im
 
@@ -100,9 +96,9 @@ class Volume:
         return v
 
 
-def flat(sheet, ct, level, cols, step, px, deep=(-1, 0, 1)):
+def flat(sheet, up, ct, level, cols, step, px, deep=(-1, 0, 1)):
     """CT on the sheet between two columns of its grid, `px` voxels to a pixel, mean of a few depths; 0 outside the sheet"""
-    g = np.stack([read_tiff(f'{sheet}/{k}.tif')[:, cols[0]:cols[1]] for k in 'zyx'], -1); ok = g[..., 2] > 0; n = step // px; vol = Volume(ct, level); R = []
+    g = np.stack([v[:, cols[0]:cols[1]] for v in grid(sheet, up)], -1); ok = g[..., 2] > 0; n = step // px; vol = Volume(ct, level); R = []
     du, dv = np.zeros_like(g), np.zeros_like(g); du[:, 1:-1] = g[:, 2:] - g[:, :-2]; dv[1:-1] = g[2:] - g[:-2]; nor = np.cross(du, dv); good = ok.copy(); good[:, 1:-1] &= ok[:, 2:] & ok[:, :-2]; good[1:-1] &= ok[2:] & ok[:-2]; nor /= np.maximum(np.linalg.norm(nor, axis=-1, keepdims=True), 1e-6); nor[~good] = 0
     f = (np.arange(n) + .5) / n
     for r in range(0, g.shape[0] - 1, 24):                           # a few rows of the grid at a time
@@ -115,13 +111,13 @@ def flat(sheet, ct, level, cols, step, px, deep=(-1, 0, 1)):
 
 
 def opened(a):
-    idx = index(a.out); um = idx['voxel_um']; s = next(e for e in idx['sheets'] if e['name'] == a.what); d0 = f'{a.out}/sheets/{a.what}'; Z = read_tiff(f'{d0}/z.tif'); ok = read_tiff(f'{d0}/x.tif') > 0; step = round(1 / json.load(open(f'{d0}/meta.json'))['scale'][0])
+    idx = index(a.out); um = idx['voxel_um']; s = next(e for e in idx['sheets'] if e['name'] == a.what); d0 = f'{a.out}/sheets/{a.what}'; up = idx['per_prediction_voxel']; Z, _, X = grid(d0, up); ok = X > 0; step = round(1 / json.load(open(f'{d0}/meta.json'))['scale'][0] / up)
     z = int(np.bincount(Z[ok].astype(int)).argmax()) if a.z is None else a.z; box = outline(idx['sheets'], z); W, gap = 1800, 14; red = {a.what: (255, 70, 60)}; use = np.flatnonzero(ok.any(0)); c0, c1 = use[0], use[-1] + 1
     side = 620; w = round(side * (box[1][1] - box[1][0]) / (box[0][1] - box[0][0])); where = lines(slice_of(a.ct, z, box, 1, (w, side), 170), a.out, [s], red, z, box, 2)
-    n = a.rows; wide = W - w - gap; per = -(-(c1 - c0) // n); px = step // 2; strip = flat(d0, a.ct, 1, (c0, c1), step, px); lo, hi = levels(strip); k = wide / (per * step / px); rows = []
+    n = a.rows; wide = W - w - gap; per = -(-(c1 - c0) // n); px = step // 2; strip = flat(d0, up, a.ct, 1, (c0, c1), step, px); lo, hi = levels(strip); k = wide / (per * step / px); rows = []
     for i in range(n):
         q = strip[:, i * per * step // px:(i + 1) * per * step // px]; q = np.pad(q, ((0, 0), (0, per * step // px - q.shape[1]))); rows.append(Image.fromarray(grey(q[np.flatnonzero(q.any(1))[0]:np.flatnonzero(q.any(1))[-1] + 1], lo, hi))); rows[-1] = rows[-1].resize((wide, round(rows[-1].height * k)), Image.LANCZOS)
-    high = sum(r.height for r in rows) + gap * (n - 1) + 44; top = max(side, high); m = a.detail if a.detail is not None else c0 + per * 3 // 2; span = round(W * 2 / step); near = flat(d0, a.ct, 0, (m - span // 2, m - span // 2 + span + 1), step, 2)[:, :W]; near = near[np.flatnonzero(near.any(1))[0]:np.flatnonzero(near.any(1))[-1] + 1]; near = Image.fromarray(grey(near, *levels(near)))
+    high = sum(r.height for r in rows) + gap * (n - 1) + 44; top = max(side, high); m = a.detail if a.detail is not None else c0 + per * 3 // 2; span = round(W * 2 / step); near = flat(d0, up, a.ct, 0, (m - span // 2, m - span // 2 + span + 1), step, 2)[:, :W]; near = near[np.flatnonzero(near.any(1))[0]:np.flatnonzero(near.any(1))[-1] + 1]; near = Image.fromarray(grey(near, *levels(near)))
     im = Image.new('RGB', (W, top + gap + near.height)); im.paste(where, (0, (top - side) // 2)); y = (top - high) // 2 + 44; d = ImageDraw.Draw(im)
     for i, r in enumerate(rows):
         im.paste(r, (w + gap, y)); u, v = ((m + e * span / 2 - c0 - i * per) * wide / per for e in (-1, 1))

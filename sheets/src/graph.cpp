@@ -128,6 +128,23 @@ static void find_core(Axis& A, vector<Probe>& P) {
     }
 }
 
+// A box that does not hold the core: every sheet looks to the same side, and no place inside the box can be right. The core then lies behind the
+// sheets, on the side where their normals come together; how fast the normals turn along the sheets gives the distance. One straight axis for the
+// whole box, never nearer to it than `gap`, so that no turn closes inside.
+static Axis behind(const vector<Probe>& P, double gap) {
+    Axis B; if (P.empty()) return B; double lo[2] = {1e9, 1e9}, hi[2] = {-1e9, -1e9}, yy = 0, yx = 0, xx = 0; for (auto& a : P) { lo[0] = min(lo[0], (double)a.y); hi[0] = max(hi[0], (double)a.y); lo[1] = min(lo[1], (double)a.x); hi[1] = max(hi[1], (double)a.x); yy += a.w * a.ny * a.ny; yx += a.w * a.ny * a.nx; xx += a.w * a.nx * a.nx; }
+    const double c[2] = {(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2}, t = .5 * atan2(2 * yx, xx - yy), u[2] = {sin(t), cos(t)}, wide = 0.3; double bend = 0, turn = 0;   // u: the direction that most normals share
+    for (int it = 0; it < 30; it++) {   // robust line: angle of the normal against the place along the sheet
+        double S[5] = {0, 0, 0, 0, 0}; for (auto& a : P) { double p = a.ny * u[0] + a.nx * u[1], q = a.nx * u[0] - a.ny * u[1]; if (p < 0) p = -p, q = -q; double f = atan2(q, p), d = (a.x - c[1]) * u[0] - (a.y - c[0]) * u[1], r = f - bend * d - turn, w = a.w / (1 + r * r / wide / wide); S[0] += w; S[1] += w * d; S[2] += w * d * d; S[3] += w * f; S[4] += w * f * d; }
+        double D = S[0] * S[2] - S[1] * S[1]; if (!(D > 1e-9 * S[0] * S[2])) break; bend = (S[0] * S[4] - S[1] * S[3]) / D; turn = (S[3] * S[2] - S[1] * S[4]) / D; }
+    const double s = bend < 0 ? -1 : 1, v[2] = {s * (u[0] * cos(turn) - u[1] * sin(turn)), s * (u[1] * cos(turn) + u[0] * sin(turn))}; double R = min(1 / max(1e-5, s * bend), 3 * hypot(hi[0] - lo[0], hi[1] - lo[1])), y, x;
+    for (;; R += 32) { y = c[0] - v[0] * R; x = c[1] - v[1] * R; if (hypot(max(0., max(lo[0] - y, y - hi[0])), max(0., max(lo[1] - x, x - hi[1]))) >= gap) break; }
+    B.z = {P[P.size() / 2].z}; B.y = {y}; B.x = {x}; return B;
+}
+
+// share of the papyrus that looks away from the axis: 1 all of it, 0 as much towards it as away
+static double backs(const Axis& A, const vector<Probe>& P) { double s = 0, w = 0; for (auto& a : P) { double y, x; A.at(a.z, y, x); y = a.y - y; x = a.x - x; s += a.w * (y * a.ny + x * a.nx) / (hypot(y, x) + 1e-6); w += a.w; } return s / max(w, 1e-9); }
+
 // ---------------------------------------------------------------------------------------------------------------------
 struct Rel { u32 a, b; i32 d, lo, hi; };   // one vote: W[b] - W[a] = d. It costs lo for every winding below d and hi for every winding above (1/64 units); sorted by a, b, d
 static long long cost(const Rel& r, i32 D) { return D < r.d ? (long long)r.lo * (r.d - D) : (long long)r.hi * (D - r.d); }
@@ -248,7 +265,7 @@ struct Uf { vector<u32> p; vector<u8> s; Uf(size_t n) : p(n), s(n, 0) { iota(p.b
 
 struct Scroll {
     BlockSet S; vector<string> link; Axis axis; Param P; u32 n = 0; vector<float> th, area; vector<i8> sig; vector<u32> node; vector<i32> off; vector<i32> W; vector<u8> conf; double kept = 0, lost = 0;
-    struct Layer { size_t lo, hi; }; vector<Layer> layer; vector<u32> level;   // blocks that start at the same z; level of every block
+    struct Layer { size_t lo, hi; }; vector<Layer> layer; vector<u32> level; bool outside = false;   // blocks that start at the same z; level of every block
 
     vector<u8> dead;   // no papyrus: the thick straight walls along x or y which the prediction shows where a masked volume ends, and crumbs that touch nothing
     vector<u32> lead;   // crumbs (two atoms out of three, but little area) go with the piece that they touch most. All others lead themselves
@@ -257,7 +274,12 @@ struct Scroll {
     }
     void read_atoms(bool own_axis) {
         n = S.base.back(); th.resize(n); area.resize(n); dead.assign(n, 0); sig.assign(n, 1); vector<Probe> all; parallel(S.file.size(), P.threads, [&](size_t b) { vector<Atom> a; vector<SurfelQ> q; S.atoms(b, a); S.surfels(b, q); for (u32 i = 0; i < a.size(); i++) { area[S.base[b] + i] = a[i].area; float v = 0; for (u32 k = 0; k < a[i].count; k++) v += q[a[i].first + k].cnt; dead[S.base[b] + i] = v > 4.4f * a[i].area && fabsf(a[i].n[0]) < .2f && max(fabsf(a[i].n[1]), fabsf(a[i].n[2])) > .95f; } });
-        if (own_axis) { probes(all); axis = find_axis(all, 400); if (axis.z.empty()) throw runtime_error("too little papyrus to find the axis: give one"); } look_out(); if (own_axis) for (int k = 0; k < 2; k++) { probes(all); find_core(axis, all); look_out(); }
+        if (own_axis) { probes(all); axis = find_axis(all, 400); if (axis.z.empty()) throw runtime_error("too little papyrus to find the axis: give one"); } look_out(); if (!own_axis) return; for (int k = 0; k < 2; k++) { probes(all); find_core(axis, all); look_out(); }
+        probes(all); sort(all.begin(), all.end(), by_place); Axis in = axis; double q = backs(in, all), edge = 0; axis = behind(all, 150); look_out(); probes(all); double o = backs(axis, all);
+        { float lo[2] = {1e9, 1e9}, hi[2] = {-1e9, -1e9}; for (auto& a : all) { lo[0] = min(lo[0], a.y); hi[0] = max(hi[0], a.y); lo[1] = min(lo[1], a.x); hi[1] = max(hi[1], a.x); } for (size_t b = 0; b < in.z.size(); b++) edge += min(min(in.y[b] - lo[0], hi[0] - in.y[b]), min(in.x[b] - lo[1], hi[1] - in.x[b])) < 100; }
+        outside = o > q || (o > 0.9 * q && edge > 0.5 * in.z.size());   // a core at the very rim of the box is as good as outside
+        if (getenv("SHEETS_VERBOSE")) fprintf(stderr, "core in the box: %.3f look away from it, %.0f of %zu places at the rim; core behind the box, y %.0f x %.0f: %.3f. Taken: %s\n", q, edge, in.z.size(), axis.y[0], axis.x[0], o, outside ? "behind" : "in"); if (getenv("SHEETS_AXIS_ONLY")) throw runtime_error("axis only");
+        if (!outside) { axis = in; look_out(); }
     }
     void crumbs(u32 few, float least) {
         lead.resize(n); parallel(S.file.size(), P.threads, [&](size_t b) {
@@ -400,7 +422,7 @@ extern "C" int sheets_solve(const char* blocks, const char* links, const double*
     try {
         Scroll X; X.S.open(lines(blocks)); X.link = lines(links); X.P = {(int)p[0], (float)p[1], (float)p[2], (float)p[3], (float)p[4], (int)p[5], (float)p[6], (float)p[7], (float)p[8], (float)p[9], (int)p[10], (int)p[11], (float)p[12], (int)p[13], (float)p[14], (float)p[15], (float)p[16], (float)p[17]}; if (X.link.size() != X.S.file.size()) throw runtime_error("block and link lists differ");
         for (int i = 0; i < naxis; i++) { X.axis.z.push_back(ax[3 * i]); X.axis.y.push_back(ax[3 * i + 1]); X.axis.x.push_back(ax[3 * i + 2]); } X.find_layers(); X.read_atoms(naxis == 0); X.crumbs(5, 400); give_back(); X.solve(out); give_back(); X.sheets(out, info);
-        info[0] = X.n; info[1] = X.P.spin; info[2] = X.kept / max(1., X.kept + X.lost); info[3] = X.S.pitch;
+        info[0] = X.n; info[1] = X.P.spin; info[2] = X.kept / max(1., X.kept + X.lost); info[3] = X.S.pitch; info[4] = X.outside;
         if (dump && *dump) { File o(dump, "wb"); u32 n = X.n, na = X.axis.z.size(); i32 sp = X.P.spin; o.write(&n, 1); o.write(&na, 1); o.write(&sp, 1); o.vec(X.axis.z); o.vec(X.axis.y); o.vec(X.axis.x); o.vec(X.S.base); o.vec(X.sig); o.vec(X.th); o.vec(X.W); o.vec(X.conf); o.vec(X.node); o.close(); } return 0;
     } catch (const exception& e) { snprintf(err, nerr, "%s", e.what()); return 1; }
 }
