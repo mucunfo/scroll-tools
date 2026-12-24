@@ -3,7 +3,7 @@
 
     python bench/score.py --ref SEGMENTS --z 3712 4096 FIT [FIT ...]        e.g. the fit before and after restack
 
-SEGMENTS: folder with tifxyz segments traced by people, in the voxels of the fit.  A piece is a connected part of a segment.  The turn of the fit that
+SEGMENTS: folder with published tifxyz segments, in the voxels of the fit (bench/fetch_segments.py).  A piece is a connected part of a segment.  The turn of the fit that
 carries most of a piece is the turn of that piece; only points within 3 voxels of that one turn count.  All reference points stay in the denominator.
 
 own3     share of all reference points within 3 voxels of the turn their piece follows (the score)
