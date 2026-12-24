@@ -1,8 +1,11 @@
 """Tables over all blocks of one role, from WORK/results.
 
-usage: table.py METHOD... [--role measure|tune|atlas] [--area 0.1] [--ref trusted|all] [--per-block] [--md]
+usage: table.py METHOD... [--role measure|tune|atlas|extra] [--area 0.1] [--ref trusted|all] [--per-block] [--md]
 
 METHOD is the NAME given to score.py, or NAME=LABEL; the first one is the first row. --md prints markdown: the tables of README.md, or with --per-block one row per block.
+
+`area judged` is the share of the patch area that lies on trusted reference: purity says nothing about the rest. `off the layer` is the share of the area farther than 4 voxels from the
+layer the patch is on, wherever that layer has reference within 12.6 voxels, mean over the blocks (PROTOCOL.md, section 5).
 
 Every block has the same weight. A block where a method returned nothing counts as zero coverage and zero area. Purity is the mean over the blocks where the method
 has a judged patch, and the number of such blocks is printed.
@@ -24,10 +27,10 @@ def markdown(ms, role, area, all_, per):
         print('| block | ' + ' | '.join(f'{l}: purity, mixed, covered, cm²' for l in lab) + ' |\n|---' + '|---' * len(ms) + '|')
         for b in B: print(f'| {b} | ' + ' | '.join(f"{pc(x.get('purity') if x['judged'] else None)}, {x['mixed']}/{x['judged']}, {pc(x['coverage'], 0)}, {x['unique']:.1f}" if x['run'] else 'not run' for x in (X[m, b] for m in ms)) + ' |')
         return
-    print('| | area, repeats counted once | purity: mean, worst block | mixed patches | reference covered: mean, worst block | processor time | area per processor hour | memory |\n|---|---|---|---|---|---|---|---|')
+    print('| | area, repeats counted once | purity: mean, worst block | mixed patches | area judged | off the layer | reference covered: mean, worst block | processor time | area per processor hour | memory |\n|---|---|---|---|---|---|---|---|---|---|')
     for m, l in zip(ms, lab):
-        x = [X[m, b] for b in B if X[m, b]['run']]; p = [q['purity'] for q in x if q['judged']]; c = [q['coverage'] for q in x]; u = [q['unique'] for q in x]; t = [q['cost']['cpu_s'] for q in x if q['cost'].get('cpu_s')]; full = len(t) == len(x)
-        print(f"| {l} | {np.mean(u):.1f} cm² | {pc(np.mean(p) if p else None)}, {pc(min(p) if p else None)} | {sum(q['mixed'] for q in x)} of {sum(q['judged'] for q in x)} | {pc(np.mean(c), 0)}, {pc(min(c), 0)} | " + (f"{np.mean(t):.0f} s | {sum(u) / sum(t) * 3600:.0f} cm² | {max(q['cost']['rss_gb'] for q in x):.1f} GB |" if full else 'not known | - | - |') + ('' if len(x) == len(B) else f' <!-- {len(x)} of {len(B)} blocks -->'))
+        x = [X[m, b] for b in B if X[m, b]['run']]; p = [q['purity'] for q in x if q['judged']]; c = [q['coverage'] for q in x]; u = [q['unique'] for q in x]; t = [q['cost']['cpu_s'] for q in x if q['cost'].get('cpu_s')]; full = len(t) == len(x); j = sum(q.get('judged_cm2') or 0 for q in x); a = sum(q.get('area') or 0 for q in x); f = [q['off_sheet'] for q in x if q.get('off_sheet') is not None]
+        print(f"| {l} | {np.mean(u):.1f} cm² | {pc(np.mean(p) if p else None)}, {pc(min(p) if p else None)} | {sum(q['mixed'] for q in x)} of {sum(q['judged'] for q in x)} | {pc(j / a if a else None, 0)} | {pc(np.mean(f) if f else None, 0)} | {pc(np.mean(c), 0)}, {pc(min(c), 0)} | " + (f"{np.mean(t):.0f} s | {sum(u) / sum(t) * 3600:.0f} cm² | {max(q['cost']['rss_gb'] for q in x):.1f} GB |" if full else 'not known | - | - |') + ('' if len(x) == len(B) else f' <!-- {len(x)} of {len(B)} blocks -->'))
 
 
 def main(ms, role, area, all_, per):

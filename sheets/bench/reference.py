@@ -25,16 +25,34 @@ def cached(name, make):
     return np.load(f)
 
 
+# The published axis of PHerc0139 was drawn in its 2.399 um volume. The prediction is on the 9.362 um volume, which is another scan: turned by about 180 degrees in y
+# and x and shifted along z, so the ratio of the voxel sizes is not enough. One wrap is published in both volumes; it gives the affine map from one to the other.
+AXIS_VIA = {'PHerc0139': dict(axis='20260102150214', z=(18000, 22000), mesh='PHerc0139/segments/20250831000000-w040_2025083102/mesh/20250831000000-on-{}.tifxyz/', a='20260102150214-2.399um', b='20250728140407-9.362um-t2')}
+
+
+def between_volumes(scroll):
+    """4 x 3 matrix M: (z, y, x, 1) in the volume of the axis @ M = (z, y, x) in prediction voxels. Held-out slices are cut from both meshes first"""
+    v = AXIS_VIA[scroll]; k = 2 ** SCROLLS[scroll]['lvl']
+
+    def make():
+        A, a = read_tifxyz(v['mesh'].format(v['a'])); a &= ~((A[..., 0] >= v['z'][0]) & (A[..., 0] < v['z'][1])); B, b = read_tifxyz(v['mesh'].format(v['b'])); B = (B + .5) / k - .5; b = cut_held_out(scroll, B, b)
+        s = round(A.shape[0] / B.shape[0]); A, a = A[::s, ::s], a[::s, ::s]; assert A.shape == B.shape, 'the two meshes are not the same grid'
+        m = a & b; X = np.c_[A[m], np.ones(m.sum())].astype(float); M = np.linalg.lstsq(X, B[m].astype(float), rcond=None)[0]; r = np.linalg.norm(X @ M - B[m], axis=1)
+        print(f'{scroll}: axis carried over with {m.sum()} points of one wrap, off by {np.median(r):.2f} voxels (median), {r.max():.2f} at most', flush=True); return dict(M=M, r=r[::50])
+    return cached(f'{scroll}/between_volumes', make)['M']
+
+
 def umbilicus(scroll):
     """centre of the scroll by z, in prediction voxels"""
     f = f'{WORK}/cache/umbilicus_{scroll}.json'
     if not os.path.isfile(f):
         os.makedirs(os.path.dirname(f), exist_ok=True)
         if scroll == 'PHercParis4': b = get(P4 + 'umbilicus.json')
-        else: b = get(next(k for k in keys(f'{scroll}/representations/umbilicus/') if k.endswith('.json')))
+        else: b = get(next(k for k in keys(f'{scroll}/representations/umbilicus/') if k.endswith('.json') and AXIS_VIA[scroll]['axis'] in k))
         open(f, 'wb').write(b)
-    q = np.array([[p['z'], p['y'], p['x']] for p in json.load(open(f))['control_points']], float); q = q[np.argsort(q[:, 0])]
-    return q * (2.399 / 9.362 if scroll == 'PHerc0139' else 1)      # PHerc0139: published in the 2.399 um volume
+    q = np.array([[p['z'], p['y'], p['x']] for p in json.load(open(f))['control_points']], float)
+    if scroll in AXIS_VIA: v = AXIS_VIA[scroll]; q = q[(q[:, 0] < v['z'][0]) | (q[:, 0] >= v['z'][1])]; q = np.c_[q, np.ones(len(q))] @ between_volumes(scroll)
+    return q[np.argsort(q[:, 0])]
 
 
 def keys(prefix):
@@ -92,7 +110,7 @@ def wraps(scroll, o, n):
     q = umbilicus(scroll); c = np.array(o, float) + n / 2; tc = np.degrees(np.arctan2(c[1] - np.interp(c[0], q[:, 0], q[:, 1]), c[2] - np.interp(c[0], q[:, 0], q[:, 2])))
     M = meshes(scroll); prev = None; out = []
     for name, w, P, ok in M:
-        g, _ = regular(P, ok); F = cached(f'{scroll}/{name}_angle', lambda: dict(F=unroll(P, g, q)))['F']; lo = np.nanpercentile(F, 1)
+        g, _ = regular(P, ok); F = cached(f'{scroll}/{name}_turn', lambda: dict(F=unroll(P, g, q)))['F']; lo = np.nanpercentile(F, 1)
         k = 0 if prev is None else 360 * np.round((prev - lo) / 360); prev = lo + k        # the start angle moves slowly from one mesh to the next
         lab = components(P, ok, o, n)
         if lab is None: continue

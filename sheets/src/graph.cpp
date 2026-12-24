@@ -145,6 +145,13 @@ static Axis behind(const vector<Probe>& P, double gap) {
 // share of the papyrus that looks away from the axis: 1 all of it, 0 as much towards it as away
 static double backs(const Axis& A, const vector<Probe>& P) { double s = 0, w = 0; for (auto& a : P) { double y, x; A.at(a.z, y, x); y = a.y - y; x = a.x - x; s += a.w * (y * a.ny + x * a.nx) / (hypot(y, x) + 1e-6); w += a.w; } return s / max(w, 1e-9); }
 
+// A real core has papyrus close by on every side that turns its back on it. Mean of the four worst of 16 directions, within `reach` voxels:
+// 0.76 or more in 21 boxes that hold the core of PHerc0139 at least 200 voxels from their rim, below 0.18 in 171 boxes that do not hold it
+static double enclosed(const Axis& A, const vector<Probe>& P, double reach) {
+    double s[16] = {}, w[16] = {}, all = 0; for (auto& a : P) { double y, x; A.at(a.z, y, x); y = a.y - y; x = a.x - x; double d = hypot(y, x); if (d >= reach) continue; double q = a.w / (50 + d); int k = (int)((atan2(y, x) + M_PI) * 8 / M_PI) & 15; s[k] += q * max(-1., min(1., (y * a.ny + x * a.nx) / 150)); w[k] += q; all += q; }
+    for (int k = 0; k < 16; k++) s[k] /= max(w[k], all / 40 + 1e-9); sort(s, s + 16); return (s[0] + s[1] + s[2] + s[3]) / 4;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 struct Rel { u32 a, b; i32 d, lo, hi; };   // one vote: W[b] - W[a] = d. It costs lo for every winding below d and hi for every winding above (1/64 units); sorted by a, b, d
 static long long cost(const Rel& r, i32 D) { return D < r.d ? (long long)r.lo * (r.d - D) : (long long)r.hi * (D - r.d); }
@@ -275,10 +282,9 @@ struct Scroll {
     void read_atoms(bool own_axis) {
         n = S.base.back(); th.resize(n); area.resize(n); dead.assign(n, 0); sig.assign(n, 1); vector<Probe> all; parallel(S.file.size(), P.threads, [&](size_t b) { vector<Atom> a; vector<SurfelQ> q; S.atoms(b, a); S.surfels(b, q); for (u32 i = 0; i < a.size(); i++) { area[S.base[b] + i] = a[i].area; float v = 0; for (u32 k = 0; k < a[i].count; k++) v += q[a[i].first + k].cnt; dead[S.base[b] + i] = v > 4.4f * a[i].area && fabsf(a[i].n[0]) < .2f && max(fabsf(a[i].n[1]), fabsf(a[i].n[2])) > .95f; } });
         if (own_axis) { probes(all); axis = find_axis(all, 400); if (axis.z.empty()) throw runtime_error("too little papyrus to find the axis: give one"); } look_out(); if (!own_axis) return; for (int k = 0; k < 2; k++) { probes(all); find_core(axis, all); look_out(); }
-        probes(all); sort(all.begin(), all.end(), by_place); Axis in = axis; double q = backs(in, all), edge = 0; axis = behind(all, 150); look_out(); probes(all); double o = backs(axis, all);
-        { float lo[2] = {1e9, 1e9}, hi[2] = {-1e9, -1e9}; for (auto& a : all) { lo[0] = min(lo[0], a.y); hi[0] = max(hi[0], a.y); lo[1] = min(lo[1], a.x); hi[1] = max(hi[1], a.x); } for (size_t b = 0; b < in.z.size(); b++) edge += min(min(in.y[b] - lo[0], hi[0] - in.y[b]), min(in.x[b] - lo[1], hi[1] - in.x[b])) < 100; }
-        outside = o > q || (o > 0.9 * q && edge > 0.5 * in.z.size());   // a core at the very rim of the box is as good as outside
-        if (getenv("SHEETS_VERBOSE")) fprintf(stderr, "core in the box: %.3f look away from it, %.0f of %zu places at the rim; core behind the box, y %.0f x %.0f: %.3f. Taken: %s\n", q, edge, in.z.size(), axis.y[0], axis.x[0], o, outside ? "behind" : "in"); if (getenv("SHEETS_AXIS_ONLY")) throw runtime_error("axis only");
+        probes(all); sort(all.begin(), all.end(), by_place); Axis in = axis; double q = backs(in, all), ring = enclosed(in, all, 400); axis = behind(all, 150); look_out(); probes(all); double o = backs(axis, all);
+        outside = ring < 0.4;
+        if (getenv("SHEETS_VERBOSE")) fprintf(stderr, "core in the box: %.3f look away from it, %.2f on its worst sides; core behind the box, y %.0f x %.0f: %.3f. Taken: %s\n", q, ring, axis.y[0], axis.x[0], o, outside ? "behind" : "in"); if (getenv("SHEETS_AXIS_ONLY")) throw runtime_error("axis only");
         if (!outside) { axis = in; look_out(); }
     }
     void crumbs(u32 few, float least) {

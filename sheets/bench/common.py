@@ -19,6 +19,9 @@ SCROLLS = {
     'PHerc0343P':  dict(vol='20260304131111', lvl=2, um=8.86, kind='meshes'),
     'PHerc0500P2': dict(vol='20250526151718', lvl=2, um=8.86, kind='meshes'),
     'PHercMANBp':  dict(vol='20251216152116', lvl=2, um=9.596, kind='meshes'),
+    'PHerc0009B':  dict(vol='20260319104112', lvl=2, um=9.604, kind='meshes'),
+    'PHerc0800':   dict(vol='20250521135224', lvl=0, um=8.64, kind='meshes'),
+    'PHerc0841':   dict(vol='20260319124803', lvl=2, um=9.612, kind='meshes'),
 }
 
 # z that nobody may open while the tool is developed (level 0 of each volume), half open. The two whole scrolls are PHerc1667 and PHerc0332.

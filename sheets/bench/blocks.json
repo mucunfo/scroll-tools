@@ -210,6 +210,50 @@
     3072
    ],
    "n": 1024
+  },
+  {
+   "id": "0009B-1",
+   "scroll": "PHerc0009B",
+   "role": "extra",
+   "o": [
+    1536,
+    3072,
+    3072
+   ],
+   "n": 1024
+  },
+  {
+   "id": "0800-1",
+   "scroll": "PHerc0800",
+   "role": "extra",
+   "o": [
+    11776,
+    6144,
+    3072
+   ],
+   "n": 1024
+  },
+  {
+   "id": "0841-1",
+   "scroll": "PHerc0841",
+   "role": "extra",
+   "o": [
+    512,
+    2560,
+    3072
+   ],
+   "n": 1024
+  },
+  {
+   "id": "P4-axis",
+   "scroll": "PHercParis4",
+   "role": "extra",
+   "o": [
+    9216,
+    3072,
+    4096
+   ],
+   "n": 1024
   }
  ],
  "log_atlas": [
@@ -230,5 +274,8 @@
   "A1447 (11776, 2560, 3072) published 3.4 trusted 2.3 cm2 layers 3 -> refused",
   "A1447 (11776, 2048, 3584) published 3.6 trusted 2.1 cm2 layers 3 -> refused",
   "A1447 (12288, 2560, 3072) published 3.8 trusted 2.1 cm2 layers 4 -> taken"
+ ],
+ "log_extra": [
+  "draw_extra.py, seed 20261225, first of each draw; reference rules of section 4 not used to refuse a block"
  ]
 }
