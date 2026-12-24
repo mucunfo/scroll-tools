@@ -14,7 +14,7 @@ pip install numpy numcodecs urllib3      # plus g++ and zlib; the C++ part build
 URL=https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com
 M7_0139=$URL/PHerc0139/representations/predictions/surfaces/20250728140407-surface-20260413222639-surface-m7-L0-th0.2.zarr
 
-python sheets.py $M7_0139 out/first --z 3456:4032 --y 2880:4032 --x 2304:3456      # 57 sheets, 24.7 cm2, in a minute and a half
+python sheets.py $M7_0139 out/first --z 3456:4032 --y 2880:4032 --x 2304:3456      # 57 sheets, 24.7 cm2, in 0.5 to 1.5 minutes
 ```
 
 - **No GPU, no annotation, no seed.** The input is the prediction, over https or from a local folder. Nothing else is needed.
