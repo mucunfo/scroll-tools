@@ -211,7 +211,7 @@ static void settle(u32 n, const vector<Rel>& rel, vector<i32>& W, int rounds, bo
     if (fine) descend(n, rel, W, rounds, tol);
 }
 
-struct Param { int spin; float same, stack, mu, rho; int rounds; float soft, power, conf, touch; int threads, runs; float sigma; int wave; float next, face, tol; };
+struct Param { int spin; float same, stack, mu, rho; int rounds; float soft, power, conf, touch; int threads, runs; float sigma; int wave; float next, face, tol, noise; };
 
 static float trust(float gap, float pitch, const Param& P) { float r = gap / (pitch * P.soft); return r <= 1 ? 1 : powf(r, -P.power); }   // a gap much wider than usual may hide a sheet that the prediction missed
 
@@ -282,10 +282,27 @@ struct Scroll {
         const u32 from = S.base[lo], to = S.base[hi]; vector<vector<Rel>> part(hi - lo); auto one = [&](size_t i) {
             size_t b = lo + i; auto e = read_links(link[b]); auto& v = part[i]; vector<Atom> at; if (run) S.atoms(b, at); v.reserve(e.size() * 3 / 2);
             for (auto& x : e) { if (x.a < from || x.b >= to || x.b < from || x.a >= to || node[x.a] == node[x.b] || dead[x.a] || dead[x.b]) continue; auto q = weigh(x, th[x.a], th[x.b], sig[x.a], spin, S.pitch, P); u32 a = node[x.a], c = node[x.b];
-                float f[3] = {1, 1, 1}; if (run) { u32 l = x.a >= S.base[b] && x.a < S.base[b + 1] ? x.a : x.b; const float* p = at[l - S.base[b]].c; for (int k = 0; k < 3; k++) f[k] = disturb(p, k, run, P); }
-                for (int k = 0; k < 3; k++) if (q.lo[k] + q.hi[k] > 0) { bool up = q.d[k] > q.d[0]; i32 lo = min(1e7f, q.lo[k] * f[!k ? 0 : up ? 1 : 2]), hi = min(1e7f, q.hi[k] * f[!k ? 0 : up ? 2 : 1]); v.push_back(vote_of(a, c, q.d[k] + off[x.a] - off[x.b], lo, hi)); } } tidy(v); };
+                float f[3] = {1, 1, 1}, z = calm.empty() ? 1 : min(calm[x.a], calm[x.b]) / 255.f; if (run) { u32 l = x.a >= S.base[b] && x.a < S.base[b + 1] ? x.a : x.b; const float* p = at[l - S.base[b]].c; for (int k = 0; k < 3; k++) f[k] = disturb(p, k, run, P); }
+                for (int k = 0; k < 3; k++) if (q.lo[k] + q.hi[k] > 0) { bool up = q.d[k] > q.d[0]; i32 lo = min(1e7f, z * q.lo[k] * f[!k ? 0 : up ? 1 : 2]), hi = min(1e7f, z * q.hi[k] * f[!k ? 0 : up ? 2 : 1]); v.push_back(vote_of(a, c, q.d[k] + off[x.a] - off[x.b], lo, hi)); } } tidy(v); };
         if (run) for (size_t i = 0; i < hi - lo; i++) one(i); else parallel(hi - lo, P.threads, one);   // reruns are spread over the threads as a whole
         size_t t = 0; for (auto& v : part) t += v.size(); r.clear(); r.reserve(t); for (auto& v : part) { r.insert(r.end(), v.begin(), v.end()); vector<Rel>().swap(v); } tidy(r);
+    }
+    // Places where the evidence contradicts itself weigh less. Every block is solved alone, where no turn closes and clean papyrus leaves nothing
+    // unexplained; what stays unexplained in a cube of 192 voxels tells how far to trust it. When the way around the scroll does not add up, the
+    // break then falls in the mess and not in the clean sheets.
+    vector<u8> calm;
+    void find_calm(const string& state) {
+        if (P.noise <= 0) return; vector<u8> c(n, 255); if (get(state + ".calm", c.data(), n)) { calm.swap(c); return; }
+        node.resize(n); off.resize(n); W.assign(n, 0); parallel(S.file.size(), P.threads, [&](size_t b) {
+            const u32 A = S.base[b], E = S.base[b + 1]; vector<Atom> at; S.atoms(b, at); auto e = read_links(link[b]); vector<int> cube(E - A); double lost[27], all[27], share[27]; fill(share, share + 27, 1.); for (u32 i = 0; i < E - A; i++) { int q = 0; for (int k = 0; k < 3; k++) q = q * 3 + min(2, max(0, (int)((at[i].c[k] - S.head[b].origin[k]) / 192))); cube[i] = q; }
+            for (int spin : {1, -1}) {   // the wrong handedness shows only around the axis
+                u32 N = 0; for (u32 i = A; i < E; i++) if (lead[i] == i && !dead[i]) { node[i] = N++; off[i] = 0; } for (u32 i = A; i < E; i++) if (lead[i] != i || dead[i]) { node[i] = dead[i] ? 0 : node[lead[i]]; off[i] = dead[i] ? 0 : turn(lead[i], i, spin); } if (!N) return;
+                vector<Rel> r; relations(spin, b, b + 1, 0, r); auto w = greedy(N, r, P.mu, P.rho); settle(N, r, w, P.rounds, true, P.tol); for (int k = 0; k < 27; k++) lost[k] = 0, all[k] = 64 * 40;
+                for (auto& x : e) { if (x.a < A || x.b >= E || x.b < A || x.a >= E || dead[x.a] || dead[x.b]) continue; auto q = weigh(x, th[x.a], th[x.b], sig[x.a], spin, S.pitch, P); i32 D = w[node[x.b]] + off[x.b] - w[node[x.a]] - off[x.a]; for (int k = 0; k < 3; k++) for (u32 j : {x.a, x.b}) { all[cube[j - A]] += q.lo[k] + q.hi[k]; lost[cube[j - A]] += D < q.d[k] ? q.lo[k] : D > q.d[k] ? q.hi[k] : 0; } }
+                for (int k = 0; k < 27; k++) share[k] = min(share[k], lost[k] / all[k]);
+            }
+            for (u32 i = 0; i < E - A; i++) { double q = share[cube[i]] / P.noise; c[A + i] = max(1L, lrint(255 / (1 + q * q))); } });
+        if (getenv("SHEETS_VERBOSE")) { double s = 0; size_t low = 0; for (u8 x : c) { s += x; low += x < 128; } fprintf(stderr, "calm: mean %.3f, %.3f of the atoms below one half\n", s / 255 / n, (double)low / n); } put(state + ".calm", c.data(), n); calm.swap(c);
     }
     void find_layers() { level.clear(); for (size_t b = 0; b < S.file.size(); b++) { if (!b || S.head[b].origin[0] != S.head[b - 1].origin[0]) layer.push_back({b, b}); layer.back().hi = b + 1; level.push_back(layer.size() - 1); } }
     u32 level_of(u32 atom) const { return level[upper_bound(S.base.begin(), S.base.end(), atom) - S.base.begin() - 1]; }
@@ -313,7 +330,7 @@ struct Scroll {
     void solve(const string& state) {
         const u32 L = layer.size(), R = P.runs; W.assign(n, 0); node.resize(n); off.resize(n); mark.assign((size_t)n * R, 0); u32 l = 0; auto name = [&](u32 l) { char t[16]; snprintf(t, sizeof t, ".step%03u", l); return state + t; };
         auto range = [&](u32 l) { return make_pair(S.base[layer[l].lo], S.base[layer[l + 1 >= L - 1 ? L - 1 : l].hi]); };
-        i32 key[2]; if (get(state + ".spin", key, 8) && (u32)key[0] == n) P.spin = key[1]; if (!P.spin) P.spin = handedness(); key[0] = n; key[1] = P.spin; put(state + ".spin", key, 8);
+        find_calm(state); W.assign(n, 0); i32 key[2]; if (get(state + ".spin", key, 8) && (u32)key[0] == n) P.spin = key[1]; if (!P.spin) P.spin = handedness(); key[0] = n; key[1] = P.spin; put(state + ".spin", key, 8);
         for (bool last = false; !last; l++) {
             u32 top = min(l + 1, L - 1); last = top == L - 1; auto r = range(l); size_t m = r.second - r.first; vector<u8> buf(m * (4 + R)); string f = name(l);
             if (get(f, buf.data(), buf.size())) { memcpy(&W[r.first], buf.data(), 4 * m); memcpy(mark.data() + (size_t)r.first * R, buf.data() + 4 * m, m * R); continue; }
@@ -361,10 +378,10 @@ extern "C" int sheets_link(const char* blocks, u32 b, const char* out, char* err
     try { BlockSet S; S.open(lines(blocks)); link_block(S, b, out); return 0; } catch (const exception& e) { snprintf(err, nerr, "%s", e.what()); return 1; }
 }
 
-// p: handedness (0 = find out), same, stack, mu, rho, rounds, soft, power, conf, touch, threads, runs, sigma, wave, next, face, tol. dump: optional file with the solution of every atom
+// p: handedness (0 = find out), same, stack, mu, rho, rounds, soft, power, conf, touch, threads, runs, sigma, wave, next, face, tol, noise. dump: optional file with the solution of every atom
 extern "C" int sheets_solve(const char* blocks, const char* links, const double* p, int naxis, const double* ax, const char* out, const char* dump, double* info, char* err, int nerr) {
     try {
-        Scroll X; X.S.open(lines(blocks)); X.link = lines(links); X.P = {(int)p[0], (float)p[1], (float)p[2], (float)p[3], (float)p[4], (int)p[5], (float)p[6], (float)p[7], (float)p[8], (float)p[9], (int)p[10], (int)p[11], (float)p[12], (int)p[13], (float)p[14], (float)p[15], (float)p[16]}; if (X.link.size() != X.S.file.size()) throw runtime_error("block and link lists differ");
+        Scroll X; X.S.open(lines(blocks)); X.link = lines(links); X.P = {(int)p[0], (float)p[1], (float)p[2], (float)p[3], (float)p[4], (int)p[5], (float)p[6], (float)p[7], (float)p[8], (float)p[9], (int)p[10], (int)p[11], (float)p[12], (int)p[13], (float)p[14], (float)p[15], (float)p[16], (float)p[17]}; if (X.link.size() != X.S.file.size()) throw runtime_error("block and link lists differ");
         for (int i = 0; i < naxis; i++) { X.axis.z.push_back(ax[3 * i]); X.axis.y.push_back(ax[3 * i + 1]); X.axis.x.push_back(ax[3 * i + 2]); } X.find_layers(); X.read_atoms(naxis == 0); X.crumbs(5, 400); X.solve(out); X.sheets(out, info);
         info[0] = X.n; info[1] = X.P.spin; info[2] = X.kept / max(1., X.kept + X.lost); info[3] = X.S.pitch;
         if (dump && *dump) { File o(dump, "wb"); u32 n = X.n, na = X.axis.z.size(); i32 sp = X.P.spin; o.write(&n, 1); o.write(&na, 1); o.write(&sp, 1); o.vec(X.axis.z); o.vec(X.axis.y); o.vec(X.axis.x); o.vec(X.S.base); o.vec(X.sig); o.vec(X.th); o.vec(X.W); o.vec(X.conf); o.vec(X.node); o.close(); } return 0;
