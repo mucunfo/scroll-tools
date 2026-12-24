@@ -1,78 +1,349 @@
 """python -m pytest ink/tests    (synthetic volume, no download, a few seconds)"""
-import json, os, pickle, subprocess, sys, zipfile
-import numpy as np, pytest
-HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE))
-import controls, ink, net, read, score, sheet as sh
-from vol import Volume, write_zarr
+
+import json
+import os
+import pickle
+import sys
+import zipfile
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import controls
+import face
+import flatten
+import ink
+import models
+import net
+import rows
+import score
+import sheet as sheets
+from sheet import Sheet
+from vol import Volume
+
+CENTRE = 80.0
 
 
-def make_volume(path, a, chunk=32):
-    os.makedirs(f'{path}/0'); json.dump(dict(zarr_format=2, shape=list(a.shape), chunks=[chunk] * 3, dtype='|u1', compressor=None, fill_value=0, order='C', filters=None, dimension_separator='/'), open(f'{path}/0/.zarray', 'w'))
-    for i in np.ndindex(*[-(-n // chunk) for n in a.shape]):
-        q = a[tuple(slice(k * chunk, (k + 1) * chunk) for k in i)]; p = np.zeros((chunk,) * 3, np.uint8); p[tuple(slice(0, n) for n in q.shape)] = q; f = f'{path}/0/' + '/'.join(map(str, i)); os.makedirs(os.path.dirname(f), exist_ok=True); open(f, 'wb').write(p.tobytes())
+def write_volume(path, a, chunk=32):
+    meta = dict(zarr_format=2, shape=list(a.shape), chunks=[chunk] * 3, dtype='|u1', compressor=None, fill_value=0)
+    meta.update(order='C', filters=None, dimension_separator='/')
+    os.makedirs(f'{path}/0')
+    with open(f'{path}/0/.zarray', 'w') as f:
+        json.dump(meta, f)
+    for index in np.ndindex(*[-(-n // chunk) for n in a.shape]):
+        part = a[tuple(slice(k * chunk, (k + 1) * chunk) for k in index)]
+        full = np.zeros((chunk,) * 3, np.uint8)
+        full[tuple(slice(0, n) for n in part.shape)] = part
+        name = f'{path}/0/' + '/'.join(map(str, index))
+        os.makedirs(os.path.dirname(name), exist_ok=True)
+        with open(name, 'wb') as f:
+            f.write(full.tobytes())
 
 
-def cylinder(r=60., step=8., n=(24, 20), c=(80., 80.), z0=20., arc=2.4):
-    """a piece of a rolled sheet: rows along z, columns around the axis, normal pointing to the axis as in published meshes"""
-    z = z0 + step * np.arange(n[0]) * .7; t = np.arange(n[1]) * step * .9 / r; Z, T = np.meshgrid(z, t, indexing='ij'); return np.stack([c[0] + r * np.cos(T), c[1] + r * np.sin(T), Z], -1).astype(np.float32), np.ones(n, bool), step
+def rolled(radius=60.0, step=8.0, shape=(24, 20), centre=CENTRE, z0=20.0):
+    """A piece of a rolled sheet: rows along z, columns around the axis, front towards the axis as in published meshes."""
+    z = z0 + step * np.arange(shape[0]) * 0.7
+    t = np.arange(shape[1]) * step * 0.9 / radius
+    z, t = np.meshgrid(z, t, indexing='ij')
+    points = np.stack([centre + radius * np.cos(t), centre + radius * np.sin(t), z], -1).astype(np.float32)
+    return Sheet(points, np.ones(shape, bool), step)
 
 
+def papyrus(size=160, thickness=8, behind=False):
+    """A sheet of papyrus at radius 60. behind: it lies behind the surface at 60 (outside), as under a recto surface."""
+    _, y, x = np.mgrid[:size, :size, :size]
+    distance = np.hypot(y - CENTRE, x - CENTRE) - 60
+    inside = (distance >= 0) & (distance < 2 * thickness) if behind else np.abs(distance) < thickness
+    return np.where(inside, 180, 60).astype(np.uint8)
+
+
+class Dark:
+    """Stands in for a network: 'ink' is what is darker than the rest."""
+
+    def __init__(self, *_, **__):
+        self.tile = 64
+
+    def __call__(self, slab):
+        return (slab[8] < slab.mean() - 20).astype(np.float32)
+
+
+@pytest.fixture
+def run(monkeypatch, tmp_path, capsys):
+    """run('batch', ...) with the stand-in network -> what was printed. run.volume is a synthetic scan."""
+    a = papyrus()
+    a[60:70] //= 2
+    write_volume(tmp_path / 'vol_9.4um.zarr', a)
+    monkeypatch.setattr('net.Net', Dark)
+    monkeypatch.setattr(ink, 'model_file', lambda name, folder: name)
+
+    def call(command, folder, out, *extra):
+        small = ('--min-cm2', '.0001', '--min-piece-cm2', '.0001')
+        ink.main([command, str(folder), str(tmp_path / 'vol_9.4um.zarr'), '-o', str(out), *small, *extra])
+        return capsys.readouterr().out
+
+    return call
+
+
+def report(folder):
+    with open(folder / 'report.json') as f:
+        return json.load(f)
+
+
+# ---------------------------------------------------------------- reading the scan
 def test_render_reads_the_right_voxels(tmp_path):
-    z, y, x = np.mgrid[:170, :160, :160]; a = np.clip(200 - 4 * np.abs(np.hypot(y - 80, x - 80) - 60), 0, 255).astype(np.uint8); make_volume(tmp_path / 'v', a)
-    P, ok, st = cylinder(); A, m = sh.render(P, ok, st, Volume(tmp_path / 'v'), half=6); p = A[:, m].mean(1); assert m.mean() > .8
-    assert np.argmax(p) == 6 and abs(p[6] - 199) < 3 and abs(p[2] - 184) < 3 and abs(p[10] - 184) < 3
+    _, y, x = np.mgrid[:170, :160, :160]
+    a = np.clip(200 - 4 * np.abs(np.hypot(y - 80, x - 80) - 60), 0, 255).astype(np.uint8)
+    write_volume(tmp_path / 'v', a)
+    stack, mask = sheets.render(rolled(), Volume(tmp_path / 'v'), half=6)
+    profile = stack[:, mask].mean(1)
+    assert mask.mean() > 0.8
+    assert np.argmax(profile) == 6
+    assert np.allclose(profile[[2, 6, 10]], [184, 199, 184], atol=3)
 
 
 def test_held_out_range_is_blanked(tmp_path):
-    make_volume(tmp_path / 'v', np.full((96, 64, 64), 90, np.uint8)); v = Volume(tmp_path / 'v', hold=[(32.4, 63.5)]); b = v.box((0, 0, 0), (96, 8, 8)); assert (b[32:64] == 0).all() and (b[:32] == 90).all() and (b[64:] == 90).all()
+    write_volume(tmp_path / 'v', np.full((96, 64, 64), 90, np.uint8))
+    block = Volume(tmp_path / 'v', hold=[(32.4, 63.5)]).box((0, 0, 0), (96, 8, 8))
+    assert (block[32:64] == 0).all() and (block[:32] == 90).all() and (block[64:] == 90).all()
 
 
-def test_flatten_is_isometric_and_keeps_the_page_unmirrored():
-    P, ok, st = cylinder(); s, t = sh.stretch(P, ok, st); assert np.median(s) < .75; n0 = sh.normals(P, ok)[ok]; Q, k, st = sh.flatten(P, ok, st); s, t = sh.stretch(Q, k, st)
-    assert abs(np.median(s) - 1) < .02 and abs(np.median(t) - 1) < .02
-    inward = lambda P, ok: ((sh.normals(P, ok)[ok][:, :2] * (80 - P[ok][:, :2])).sum(1) > 0).mean(); assert inward(P, ok) > .99 and inward(Q, k) > .95
-    q = sh.quads(k); assert np.median((Q[1:, :-1, 2] - Q[:-1, :-1, 2])[q]) > .95 * st                        # the scroll axis runs down the page
+# ---------------------------------------------------------------- flattening
+def looks_inwards(sheet):
+    to_axis = CENTRE - sheet.points[sheet.valid][:, :2]
+    return ((sheet.normals()[sheet.valid][:, :2] * to_axis).sum(1) > 0).mean()
 
 
+@pytest.mark.parametrize('step', [8.0, 2.0])
+def test_flatten_is_isometric_and_keeps_the_front(step):
+    sheet = rolled(step=step, shape=(int(192 / step), int(160 / step)))
+    assert np.median(sheet.stretch()[0]) < 0.75
+    flat, pieces, left_out = flatten.flatten(sheet)
+    low, high = flat.stretch()
+    assert abs(np.median(low) - 1) < 0.02 and abs(np.median(high) - 1) < 0.02 and (pieces, left_out) == (1, 0)
+    assert looks_inwards(sheet) > 0.99 and looks_inwards(flat) > 0.95
+    down = flat.edges()[1][flat.cells()][:, 2]
+    assert np.median(down) > 0.95 * step  # the scroll axis runs down the page
+    assert abs(flat.area_cm2(9.4) / sheet.area_cm2(9.4) - 1) < 0.05
+
+
+def test_flatten_keeps_every_piece_in_its_place():
+    sheet = rolled(step=4.0, shape=(48, 40))
+    sheet.valid[20:23] = False
+    sheet.valid[20:, 15:18] = False
+    flat, pieces, _ = flatten.flatten(sheet)
+    assert pieces == 3
+    assert abs(flat.area_cm2(9.4) / sheet.area_cm2(9.4) - 1) < 0.08
+    z = np.where(flat.valid, flat.points[..., 2], np.nan)
+    middle = np.nanmean(z[:, :10], 1)
+    assert (np.diff(middle[np.isfinite(middle)]) > 0).all()  # pieces above stay above
+
+
+# ---------------------------------------------------------------- the written side
+def axis_file(path, scale=1.0, **meta):
+    points = [dict(x=CENTRE * scale, y=CENTRE * scale, z=z * scale) for z in (0, 400)]
+    path.write_text(json.dumps(dict(control_points=points, metadata=meta)))
+    return str(path)
+
+
+def test_axis_is_scaled_to_the_scan_that_is_read(tmp_path):
+    fine = axis_file(tmp_path / 'u.json', 4.0, voxelsize_um=2.4, volume='20260102150214-2.4um.zarr')
+    assert np.allclose(face.load_axis(fine, 'scan.zarr', 9.6)(100.0), CENTRE)
+    unsaid = axis_file(tmp_path / 'v.json', 4.0)
+    with pytest.raises(SystemExit, match='umbilicus-um'):
+        face.load_axis(unsaid, 'scan.zarr', 9.6)
+    assert np.allclose(face.load_axis(unsaid, 'scan.zarr', 9.6, file_um=2.4)(100.0), CENTRE)
+    index = tmp_path / 'index.json'
+    index.write_text(json.dumps(dict(voxel_um=9.6, axis_zyx=[[0, 81, 80], [400, 81, 80]])))
+    assert np.allclose(face.load_axis(str(index), 'scan.zarr', 9.6)(100.0), (80, 81))
+
+
+def test_neighbours_are_turned_the_same_way_and_the_bend_shows_the_inside():
+    random = np.random.default_rng(0)
+    group, truth = [], []
+    for radius in (400.0, 420.0, 440.0):
+        for start in range(5):
+            sheet = rolled(radius, 10.0, (30, 100), centre=0.0)
+            turn = start * 1.2
+            x, y = sheet.points[..., 0].copy(), sheet.points[..., 1].copy()
+            sheet.points[..., 0] = x * np.cos(turn) - y * np.sin(turn)
+            sheet.points[..., 1] = x * np.sin(turn) + y * np.cos(turn)
+            over = random.random() < 0.5
+            group.append(sheet.turned_over() if over else sheet)
+            truth.append(not over)
+    sides = face.decide(group, 9.4)
+    assert [s.front for s in sides] == truth and all(s.decided for s in sides)
+    flat = Sheet(np.stack([*np.meshgrid(np.arange(30.0) * 10, np.arange(30.0) * 10), np.ones((30, 30))], -1), np.ones((30, 30), bool), 10.0)  # fmt: skip
+    assert not face.decide([flat], 9.4)[0].decided
+
+
+def test_density_shows_the_side(tmp_path):
+    write_volume(tmp_path / 'v', papyrus(behind=True))
+    volume = Volume(tmp_path / 'v')
+    good = rolled()
+    assert min(face.seat(good, volume, 9.4)) > 50
+    assert max(face.seat(good.turned_over(), volume, 9.4)) < -50
+    for sheet in (good, good.turned_over()):
+        side = face.decide([sheet], 9.4, volume)[0]
+        assert side.decided and side.front == (sheet is good) and 'seat' in side.evidence['clear']
+
+
+# ---------------------------------------------------------------- the networks
 def test_normalise_matches_the_training_rule():
-    a = np.random.default_rng(0).integers(0, 200, (17, 40, 40)).astype(np.uint8); b = a.astype(float); b = np.clip(b, *np.percentile(b, [1, 99])); m = np.median(b); assert np.abs((b - m) / (1.4826 * np.median(np.abs(b - m))) - net.normalise(a)).max() < 1e-5
+    a = np.random.default_rng(0).integers(0, 200, (17, 40, 40)).astype(np.uint8)
+    b = np.clip(a.astype(float), *np.percentile(a, [1, 99]))
+    expected = (b - np.median(b)) / (1.4826 * np.median(np.abs(b - np.median(b))))
+    assert np.abs(expected - net.normalise(a)).max() < 1e-5
 
 
 def test_checkpoint_reader_refuses_code(tmp_path):
     class Bad:
-        def __reduce__(self): return os.system, ('true',)
-    with zipfile.ZipFile(tmp_path / 'x.pth', 'w') as z: z.writestr('x/data.pkl', pickle.dumps(Bad()))
-    with pytest.raises(pickle.UnpicklingError): net.load_pth(tmp_path / 'x.pth')
+        def __reduce__(self):
+            return os.system, ('true',)
+
+    with zipfile.ZipFile(tmp_path / 'x.pth', 'w') as z:
+        z.writestr('x/data.pkl', pickle.dumps(Bad()))
+    with pytest.raises(pickle.UnpicklingError):
+        net.load_checkpoint(tmp_path / 'x.pth')
 
 
+def test_views_come_back_to_the_same_place():
+    slab = np.random.default_rng(0).random((3, 8, 8))
+    assert len(list(models.views(slab, 8))) == 8
+    for seen, undo in models.views(slab, 8):
+        assert np.array_equal(undo(seen[1]), slab[1])
+
+
+# ---------------------------------------------------------------- score and controls
 def test_rows_score_prefers_rows():
-    g = np.random.default_rng(1); um = 9.4; m = np.ones((1700, 1700), bool); page = np.full(m.shape, .1, np.float32); mess = page.copy(); L = 260                       # 2.4 mm letters, 5 mm between rows
-    letter = np.zeros((L, 200), bool); letter[:, :40] = letter[:, -40:] = True; letter[L // 2 - 20:L // 2 + 20] = True
+    random = np.random.default_rng(1)
+    um, height = 9.4, 260  # letters of 2.4 mm, 5 mm between the rows
+    mask = np.ones((1700, 1700), bool)
+    page, mess = np.full(mask.shape, 0.1, np.float32), np.full(mask.shape, 0.1, np.float32)
+    letter = np.zeros((height, 200), bool)
+    letter[:, :40] = letter[:, -40:] = True
+    letter[height // 2 - 20 : height // 2 + 20] = True
     for y in range(120, 1400, 530):
         for x in range(40, 1450, 270):
-            page[y:y + L, x:x + 200][letter] = .8; u = g.integers(0, 1400); mess[u:u + L, x:x + 200][letter] = .8
-    a, b = score.writing(page, m, um), score.writing(mess, m, um); assert a['row_z'] > 4 and a['row_z'] > b['row_z'] + 3 and a['score'] > b['score'] and score.writing(np.full(m.shape, .1, np.float32), m, um)['score'] == 0
+            page[y : y + height, x : x + 200][letter] = 0.8
+            u = random.integers(0, 1400)
+            mess[u : u + height, x : x + 200][letter] = 0.8
+    a, b = score.writing(page, mask, um), score.writing(mess, mask, um)
+    assert a['row_z'] > 4 and a['row_z'] > b['row_z'] + 3 and a['score'] > b['score']
+    assert score.writing(np.full(mask.shape, 0.1, np.float32), mask, um)['score'] == 0
+
+    found = rows.find_rows(page, mask, um, a['row_angle'])
+    assert len(found) == 3
+    assert np.allclose(np.diff([r['baseline'] for r in found]), 530 * um / 1000, atol=0.2)
+    assert all(abs(np.median(r['letters']) - height * um / 1000) < 0.3 and len(r['letters']) == 6 for r in found)
+    assert rows.picture(page, mask, um, a['row_angle'], found).width > 1700
 
 
-class Dark:
-    """stands in for a network: 'ink' is what is darker than the rest"""
-    def __init__(self, *_, tile=64, **k): self.tile = 64
-    def __call__(self, s): return (s[8] < s.mean() - 20).astype(np.float32)
+def test_flooded_papyrus_is_not_scored_as_writing():
+    page, mask = np.zeros((1600, 4000), np.float32), np.ones((1600, 4000), bool)
+    for row in range(200, 1500, 500):
+        for col in range(100, 1800, 260):
+            page[row : row + 250, col : col + 45] = 0.9
+    plain = score.writing(page, mask, 10)
+    page[:, 2400:] = 0.9
+    page[::7, 2400:] = 0
+    spoiled = score.writing(page, mask, 10)
+    assert plain['flooded'] == 0
+    assert 0.35 < spoiled['flooded'] < 0.5
+    assert spoiled['score'] < 1.3 * plain['score']
 
 
 @pytest.mark.parametrize('gap', [20, 40])
 def test_next_winding_is_one_spacing_away(tmp_path, gap):
-    """windings 190 and 380 um apart; the wide case has to look deeper than the first sampling"""
-    z, y, x = np.mgrid[:140, :330, :330]; r = np.hypot(y - 165, x - 165); a = np.clip(40 + 160 * np.exp(-(((r - 80 + gap / 2) % gap - gap / 2) / 3.) ** 2), 0, 255).astype(np.uint8); make_volume(tmp_path / 'v', a)
-    P, ok, st = cylinder(r=80., c=(165., 165.), n=(16, 20)); v = Volume(tmp_path / 'v')
+    """Windings 190 and 380 um apart; the wide case has to look deeper than the first sampling."""
+    _, y, x = np.mgrid[:140, :330, :330]
+    phase = (np.hypot(y - 165, x - 165) - 80 + gap / 2) % gap - gap / 2
+    write_volume(tmp_path / 'v', np.clip(40 + 160 * np.exp(-((phase / 3.0) ** 2)), 0, 255).astype(np.uint8))
+    sheet, volume = rolled(80.0, centre=165.0, shape=(16, 20)), Volume(tmp_path / 'v')
     for side in (1, -1):
-        o, d = controls.next_winding(P, ok, st, v, 9.4, side); assert abs(d - gap) <= 2 and abs(np.median(o[3:-3, 3:-3]) - side * gap) <= 3
+        offset, spacing = controls.next_winding(sheet, volume, 9.4, side)
+        assert abs(spacing - gap) <= 2 and abs(np.median(offset[3:-3, 3:-3]) - side * gap) <= 3
 
 
-def test_batch_resumes_and_survives_a_bad_sheet(tmp_path, monkeypatch):
-    z, y, x = np.mgrid[:160, :160, :160]; a = np.where(np.abs(np.hypot(y - 80, x - 80) - 60) < 8, 180, 60).astype(np.uint8); a[60:70] //= 2; make_volume(tmp_path / 'vol_9.4um.zarr', a); P, ok, st = cylinder()
-    for i in range(3): sh.save(tmp_path / f's/a{i}.tifxyz', P + (0, 0, i), ok, st, f'a{i}')
-    os.makedirs(tmp_path / 's/broken'); [open(tmp_path / f's/broken/{c}.tif', 'w').write('no') for c in 'xyz']; monkeypatch.setattr('net.Net', Dark); monkeypatch.setattr(ink, 'model_file', lambda m, d: m); n = []; real = ink.read
-    monkeypatch.setattr(ink, 'read', lambda *k: (n.append(k[-1]), real(*k))[1]); arg = ['ink.py', 'batch', str(tmp_path / 's'), str(tmp_path / 'vol_9.4um.zarr'), '-o', str(tmp_path / 'o'), '--min-cm2', '.001']; monkeypatch.setattr(sys, 'argv', arg)
-    ink.main(); assert sorted(n) == ['a0', 'a1', 'a2'] and os.path.isfile(tmp_path / 'o/broken/error.txt'); os.remove(tmp_path / 'o/a1/report.json'); n.clear(); ink.main(); assert n == ['a1']
-    r = json.load(open(tmp_path / 'o/a0/report.json')); assert r['um'] == 9.4 and os.path.isfile(tmp_path / 'o/a0/a0.png'); Q, k, s = sh.load(tmp_path / 'o/a0/a0.tifxyz'); assert k.any() and len(open(tmp_path / 'o/ranking.csv').readlines()) == 4
+# ---------------------------------------------------------------- the command
+def test_batch_goes_on_and_survives_a_bad_sheet(tmp_path, run):
+    sheet = rolled()
+    for i in range(3):
+        moved = Sheet(sheet.points + np.float32([0, 0, i]), sheet.valid, sheet.step)
+        sheets.save(tmp_path / f's/a{i}.tifxyz', moved, f'a{i}')
+    os.makedirs(tmp_path / 's/broken')
+    for axis in 'xyz':
+        (tmp_path / f's/broken/{axis}.tif').write_text('no')
+    assert '3 to go' in run('batch', tmp_path / 's', tmp_path / 'o')
+    assert (tmp_path / 'o/broken/error.txt').is_file()
+    os.remove(tmp_path / 'o/a1/report.json')
+    assert '2 already read, 1 to go' in run('batch', tmp_path / 's', tmp_path / 'o')
+    assert report(tmp_path / 'o/a0')['um'] == 9.4 and (tmp_path / 'o/a0/a0.png').is_file()
+    assert sheets.load(tmp_path / 'o/a0/a0.tifxyz').valid.any()
+    assert len((tmp_path / 'o/ranking.csv').read_text().splitlines()) == 4
+
+
+def test_a_stopped_page_goes_on_where_it_was(tmp_path, run, monkeypatch):
+    sheets.save(tmp_path / 'b.tifxyz', rolled(), 'b')
+    options = '--block', '64', '--face', 'front'
+    run('read', tmp_path / 'b.tifxyz', tmp_path / 'whole', *options)
+    render, calls = sheets.render, []
+
+    def stops(*a, **k):
+        calls.append(a)
+        if len(calls) == 3:
+            raise KeyboardInterrupt
+        return render(*a, **k)
+
+    monkeypatch.setattr(sheets, 'render', stops)
+    with pytest.raises(KeyboardInterrupt):
+        run('read', tmp_path / 'b.tifxyz', tmp_path / 'o', *options)
+    run('read', tmp_path / 'b.tifxyz', tmp_path / 'o', *options)
+    a, b = ((tmp_path / d / 'b_ink.tif').read_bytes() for d in ('whole', 'o'))
+    blocks = np.prod([-(-n // 64) for n in report(tmp_path / 'o')['page_px']])
+    assert a == b and len(calls) == blocks + 1  # the two finished blocks were not read again
+    assert not (tmp_path / 'o/part').exists()
+
+
+def test_batch_reads_again_when_anything_changes(tmp_path, run):
+    sheet = rolled()
+    folder, out = tmp_path / 's', tmp_path / 'o'
+    sheets.save(folder / 'a.tifxyz', sheet, 'a')
+    changes = [[], ['--um', '8.0'], ['--um', '8.0', '--views', '2'], ['--um', '8.0', '--face', 'back']]
+    for extra in changes:
+        assert '0 already read, 1 to go' in run('batch', folder, out, *extra)
+        assert '1 already read, 0 to go' in run('batch', folder, out, *extra)
+    assert report(out / 'a')['um'] == 8.0
+    sheets.save(folder / 'a.tifxyz', sheet.scaled(0.5), 'a')  # same name, other sheet: now in voxels of level 1
+    assert '0 already read, 1 to go' in run('batch', folder, out, '--mesh-level', '1')
+
+
+def test_two_sheets_never_share_a_folder(tmp_path, run):
+    for name in ('x/y', 'x_y'):
+        sheets.save(tmp_path / f's/{name}.tifxyz', rolled(), name)
+    run('batch', tmp_path / 's', tmp_path / 'o')
+    assert len([d for d in os.listdir(tmp_path / 'o') if (tmp_path / 'o' / d).is_dir()]) == 2
+
+
+def test_loose_pieces_are_read_and_loss_is_reported(tmp_path, run):
+    sheet = rolled()
+    sheet.valid[9:11] = False
+    sheets.save(tmp_path / 'b.tifxyz', sheet, 'b')
+    run('read', tmp_path / 'b.tifxyz', tmp_path / 'o', '--flatten', 'always', '--no-layers')
+    r = report(tmp_path / 'o')
+    assert r['pieces'] == 2 and r['area_not_read'] < 0.1
+    run('read', tmp_path / 'b.tifxyz', tmp_path / 'p', '--flatten', 'always', '--no-layers', '--min-piece-cm2', '.006')
+    assert report(tmp_path / 'p')['area_not_read'] > 0.3
+
+
+def test_undecided_side_gives_both_pictures(tmp_path, run):
+    sheets.save(tmp_path / 'b.tifxyz', rolled(), 'b')
+    printed = run('read', tmp_path / 'b.tifxyz', tmp_path / 'o', '--face', 'both')
+    assert 'not decided' in printed and (tmp_path / 'o/b_other_side.png').is_file()
+    assert Volume(tmp_path / 'o/layers.zarr').shape[0] == 33
+
+
+def test_sheet_outside_the_scan_is_refused(tmp_path, run):
+    sheets.save(tmp_path / 'b.tifxyz', rolled().scaled(4.0), 'b')
+    with pytest.raises(ValueError, match='mesh-level'):
+        run('read', tmp_path / 'b.tifxyz', tmp_path / 'o')

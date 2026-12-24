@@ -1,10 +1,10 @@
-# ink: read a sheet on a laptop processor
+# ink: from a traced sheet to an ink map, without a GPU
 
-One command takes a flattened or unflattened `tifxyz` sheet and the OME-Zarr scan it came from, and gives back the flattened layer stack and the ink map, with a 1 cm scale bar. No GPU, no torch, no download of the scan: only the chunks the sheet touches are read.
+One command takes a `tifxyz` sheet, flat or not, and the OME-Zarr scan it came from. It flattens the sheet, works out which side is written, runs an open ink model on the processor and gives back the flattened layers and the ink map with a 1 cm bar. No GPU, no torch, no download of the scan: only the chunks the sheet touches are read. A second command does the same for a folder of hundreds of sheets, can be killed at any moment, and sorts the result by how much it looks like writing.
 
 ![PHerc0306B](img/0306B.jpg)
 
-*PHerc0306B, 8.64 um scan, published mesh, a scroll the model was not trained on. Ink over the papyrus fibres, and ink alone. The published reading of this line is "τὸ δι᾽ αὑτὸ αἱρετόν" (First Letters, October 2026).*
+*PHerc0306B, 8.64 um scan, published mesh, a scroll the model was not trained on. Ink over the papyrus fibres, and ink alone. The winners of the October 2026 First Letters prize give the likely reading of this line as "τὸ δι᾽ αὑτὸ αἱρ̣ε̣τ̣όν̣" (dots: doubtful letters). In our map the start of the line is clear and the end is faint.*
 
 ```bash
 pip install -r requirements.txt
@@ -16,158 +16,227 @@ python ink.py read \
   --cells 71:172 76:197 --face front -o out/w00
 ```
 
-That is a page of 4.2 cm2 with published labels: 54 processor seconds on 2 threads, 1.9 GB read from the network, nothing kept but the results. The first run also downloads the model (Argus V3, MIT, 273 MB) to `~/.cache/scroll-ink`.
+That is a page of 4.2 cm2 with published labels: 54 processor seconds on 2 threads, 1.9 GB read from the network, 1.8 GB of memory, nothing kept but the results. The first run also downloads the model (Argus V3, MIT, 273 MB) to `~/.cache/scroll-ink`.
 
 | Output | What it is |
 |---|---|
 | `NAME.png` | ink map with the scale bar |
 | `NAME_fibres.jpg` | the same ink over the papyrus fibres |
 | `NAME_ink.tif` | 8 bit ink probability at scan resolution; 0 = outside the sheet |
-| `layers.zarr` | 33 flattened layers, OME-Zarr, surface at layer 16 |
-| `NAME.tifxyz` | the sheet that was read (flattened if it needed it), opens in VC3D |
-| `report.json` | area, cost, writing score, everything needed to repeat the run |
+| `layers.zarr` | 33 flattened layers, OME-Zarr, surface at layer 16, in the order of the published surface volumes (`vc_render_tifxyz` needs `--flip-normals` to give the same order) |
+| `NAME.tifxyz` | the sheet as it was read: flattened if it needed it, front = written side. Opens in VC3D |
+| `report.json` | area of the sheet and share that was not read, side and why, cost, writing score, everything needed to repeat the run |
 
-Scans of 7.9 to 9.6 um per voxel work directly. For a 2.4 um scan use `--level 2`. If the sheet coordinates are not in voxels of level 0, say which level with `--mesh-level`.
+Scans of 7.9 to 9.6 um per voxel work directly. For a 2.4 um scan use `--level 2`. If the sheet coordinates are not in voxels of level 0, say which level with `--mesh-level`. `--rows` adds a picture with the baselines and the height of the rows in millimetres:
+
+![rows](img/rows_P4.png)
+
+*PHercParis4, 20231106155351, `--rows`.*
 
 ## Does it read what is written?
 
-Agreement with the published ink labels, on supervised pixels only. Settings and model were chosen on three *other* segments (one each of PHercParis4, PHerc0841 and PHerc0139), then frozen.
+Agreement with the published ink labels, on supervised points only. Settings and model were chosen on three *other* pages (one each of PHercParis4, PHerc0841 and PHerc0139), then frozen.
 
-| Segment | Model trained on this scroll? | AUC | Average precision | Ink share of the label |
-|---|---|---|---|---|
-| PHerc0841 w00 | **no** | 0.910 | 0.782 | 0.222 |
-| PHerc0841 20260221022814 | **no** | 0.845 | 0.715 | 0.227 |
-| PHerc0139 w044 | yes | 0.889 | 0.823 | 0.361 |
-| PHerc0139 w035 | yes | 0.943 | 0.885 | 0.317 |
-| PHercParis4 20231106155351 | yes | 0.978 | 0.957 | 0.319 |
+| Page | Model trained on this scroll? | Labelled cm2 | Ink share of the label | AUC | Average precision |
+|---|---|---|---|---|---|
+| PHerc1447 w058, a * | **no** | 0.8 | 0.22 | 0.875 | 0.711 |
+| PHerc1447 w058, b * | **no** | 0.8 | 0.33 | 0.777 | 0.710 |
+| PHerc1447 w060, a * | **no** | 1.0 | 0.27 | 0.767 | 0.615 |
+| PHerc1447 w060, b * | **no** | 1.2 | 0.28 | 0.837 | 0.734 |
+| PHerc0841 w00 | **no** | 1.4 | 0.22 | 0.911 | 0.782 |
+| PHerc0841 20260221022814 | **no** | 1.1 | 0.23 | 0.846 | 0.693 |
+| PHerc0009B 20250919125754 * | yes | 2.0 | 0.22 | 0.938 | 0.848 |
+| PHerc0500P2 20250825181859 * | yes | 1.4 | 0.21 | 0.902 | 0.750 |
+| PHerc0139 w035 | yes | 0.8 | 0.32 | 0.943 | 0.879 |
+| PHerc0139 w039 * | yes | 0.2 | 0.36 | 0.829 | 0.751 |
+| PHerc0139 w041 * | yes | 0.3 | 0.39 | 0.954 | 0.933 |
+| PHerc0139 w044 | yes | 0.8 | 0.36 | 0.886 | 0.822 |
+| PHercParis4 20231210121321 * | yes | 0.6 | 0.30 | 0.927 | 0.861 |
+| PHercParis4 20231106155351 | yes | 1.4 | 0.32 | 0.976 | 0.952 |
+| PHercParis4 20231012184424 * | yes | 2.4 | 0.18 | 0.968 | 0.932 |
+
+Mean AUC 0.836 on the 6 pages of scrolls the model has not seen, 0.925 on the 9 others. * drawn at random by a reviewer after the settings were frozen; the other pages are the windows with most labelled area. No page that was read is left out.
+
+How to read this table:
+
+- **The rows marked "no" are the test.** The rows marked "yes" only show that the tool runs the model correctly: the model was trained on those scrolls, perhaps on those labels.
+- **PHerc0841 w00 is not independent of the tuning.** One tuning page, segment 20260220214732, lies on the same winding of the same scroll. The two surfaces are about 8 voxels apart, and 8 to 13% of the labelled points are the same papyrus. w00 was also looked at once with Reader V3 before the settings were frozen. Take the rows of PHerc1447 as the clean test.
+- **The labels are small.** A page has 0.2 to 2.4 cm2 of labelled papyrus, chosen by the people who drew the labels, mostly where they saw ink. The numbers say little about the rest of the page.
+- A random map has AUC 0.5 and average precision equal to the ink share.
 
 ![PHerc0841 w00](img/0841.jpg)
 
 *The page of the example, PHerc0841 w00. The model was not trained on this scroll.*
 
-Segment w00 was looked at once with another model (Reader V3) before the settings were frozen. A random map has AUC 0.5 and average precision equal to the ink share. The rows marked "yes" say that the tool runs the model correctly, not that the model generalises.
+![PHerc1447 w058](img/1447.jpg)
 
-![PHercParis4 and PHerc0139](img/P4.jpg)
+*PHerc1447, w058. The model was not trained on this scroll. Mesh and label: YoussefMoNader, CC BY-NC 4.0.*
+
+![PHercParis4](img/P4.jpg)
 
 *PHercParis4, segment 20231106155351, 2.4 um scan read at level 2 (9.6 um). The model was trained on this scroll.*
 
-![PHerc0139 w035](img/0139.jpg)
-
-*PHerc0139, w035. The model was trained on this scroll.*
-
 Three published scrolls without labels, none of them in the training set, whole published mesh each, read with the same settings:
 
-| Scroll | cm2 | Processor s per cm2 | What comes out |
-|---|---|---|---|
-| PHerc0306B | 22.7 | 15.2 | one clear line (picture at the top), matching the published reading; the rest is faint |
-| PHerc0343 | 7.4 | 16.9 | one clear line, upside down in the published mesh; turned with `--turn` it matches the published reading "πᾶν τὸ γινόμε[νον" |
-| PHerc0211 | 7.7 | 11.6 | three rows of letters |
+| Scroll | cm2 | What comes out |
+|---|---|---|
+| PHerc0306B | 22.7 | one line (picture at the top); the rest is faint |
+| PHerc0343 | 7.4 | one clear line, upside down in the published mesh; turned with `--turn` it matches the published reading "πᾶν τὸ γινόμε[νον" |
+| PHerc0211 | 7.7 | three rows of letters |
 
 ![PHerc0343](img/0343.jpg)
 ![PHerc0211](img/0211.png)
 
-We compared shapes with the published readings; we are not papyrologists and do not propose new ones.
+We compared shapes with the published readings. We are not papyrologists and do not propose new ones.
+
+## Which side is written?
+
+A `tifxyz` grid has a front and a back, and the file does not say which one carries the writing. An earlier version of this tool read both and kept the one that looked more like writing. That was wrong for 8 of 36 traced sheets, and nothing in the output said so. Now the side comes from geometry and density, for whole groups of sheets at once:
+
+1. Sheets that touch or follow each other are turned the same way first. Then a group has one question to answer, not one per sheet.
+2. The papyrus lies *behind* the written surface and the gap between two windings in front of it.
+3. A scroll is rolled with the writing inside. Going once around any winding, crushed or not, the papyrus turns by 360 degrees towards its inside.
+4. `--umbilicus` gives the scroll axis, when it is known: the written side looks towards it.
+
+If the cues are weak or contradict each other, the side is **not decided**: both sides are read and saved (`NAME.png`, `NAME_other_side.png`), and the picture, the report and the ranking say so.
+
+| Test | Right | Wrong | Not decided |
+|---|---|---|---|
+| 181 sheets traced by [`../sheets`](../sheets) in nine blocks, no umbilicus | 106 | **0** | 19 |
+| pieces of 9 mm of the published windings of PHerc0139, turned over at random, umbilicus only | 116 | **0** | 18 |
+| all windings in 90 random blocks of PHerc0139 (10 to 29 mm), turned over at random, geometry only: blocks | 38 | **0** | 52 |
+| 46 single published meshes of 11 scrolls, one window of 7.5 mm each, no umbilicus | 7 | 1 | 38 |
+
+*Right means: the same side as the front of the published mesh (for PHercParis4, the side towards the published axis). In the first row 56 more sheets have no published mesh to compare with, and the 19 undecided ones are all in three fragments without an axis (PHerc0500P2, PHerc0343P, PHercMANBp). There both sides are read, at twice the cost.*
+
+A single sheet without `--umbilicus` is a weak case: mostly undecided, and one wrong answer in eight (a flat piece of PHerc0500P2). The rule for single sheets was also made stricter after a first run of the last row (7 right, 2 wrong, 37 not decided), so that row is not a clean test. With an axis or with five sheets or more we have not seen a wrong side.
+
+`--umbilicus` takes a published `umbilicus.json` or the `index.json` of [`../sheets`](../sheets). The published files are written in voxels of the scan they were drawn on, often another one than you read (PHerc0139: 2.4 um against 9.4 um). The file says which, and the tool converts; a file that does not say is refused until you give `--umbilicus-um`.
+
+The rule "the written side looks towards the axis" needs an axis. PHerc0500P2 is a flat fragment: there the published front reads well (AUC 0.90) and the geometry says nothing. For a published mesh, use `--face front`: the front was the written side in every one we could check.
 
 ## Does it invent letters?
 
-The same model, where the letters of the page cannot be. `--controls` makes this panel for any sheet.
+The same model, on the same pages, where their letters cannot be:
 
 ![controls](img/controls_P4.png)
 
-| | PHerc0841 w00 | PHerc0139 w044 | PHercParis4 155351 |
-|---|---|---|---|
-| **this sheet** | **0.910** | **0.889** | **0.978** |
-| wrong face | 0.539 | 0.549 | 0.493 |
-| 75 um further in | 0.768 | 0.840 | 0.816 |
-| 75 um further out | 0.682 | 0.547 | 0.767 |
-| shuffled papyrus (0.3 mm columns) | 0.445 | 0.457 | 0.508 |
-| next winding in | 0.544 | 0.513 | 0.573 |
-| next winding out | 0.448 | 0.455 | 0.530 |
+| | PHerc1447 w058, a | PHerc0841 w00 | PHerc0139 w044 | PHercParis4 155351 |
+|---|---|---|---|---|
+| **this sheet** | **0.875** (24%) | **0.911** (26%) | **0.886** (36%) | **0.976** (39%) |
+| wrong side | 0.411 (56%) | 0.536 (6%) | 0.541 (2%) | 0.473 (5%) |
+| 75 um further in | 0.630 (11%) | 0.770 (26%) | 0.837 (30%) | 0.818 (37%) |
+| 75 um further out | 0.737 (12%) | 0.684 (23%) | 0.545 (2%) | 0.763 (30%) |
+| shuffled papyrus (0.3 mm columns) | 0.466 (15%) | 0.530 (22%) | 0.510 (24%) | 0.520 (46%) |
+| next winding in | 0.514 (4%) | 0.547 (17%) | 0.482 (9%) | 0.544 (25%) |
+| next winding out | 0.466 (4%) | 0.447 (18%) | 0.461 (3%) | 0.556 (24%) |
 
 *AUC against the label of the right sheet.* What this shows:
 
-- The letters are gone on the wrong face, in shuffled papyrus and one winding away. The neighbouring windings show other strokes: their own.
+- The letters are gone on the wrong side, in shuffled papyrus and one winding away. The neighbouring windings show other strokes: their own.
 - 75 um of depth error blurs the letters but does not remove them, so a legible page is not proof of a perfectly placed surface.
-- **The amount of ink proves nothing.** On shuffled papyrus the model still marks 19 to 42% of the pixels, as blobs, against 26 to 39% on the real sheets. It does not follow the pieces either (correlation 0.16 to 0.26 with the page shuffled the same way). Look for strokes and rows, and run `--controls` before believing a page.
+- **The amount of ink proves nothing.** On shuffled papyrus the model still marks 15 to 46% of the labelled points, as blobs, against 24 to 39% on the real pages. Look for strokes and rows.
+
+`--controls` runs the same idea on any page of yours, without a label: wrong side, shuffled papyrus, half a winding above and below, next winding in and out, in one picture and with the correlation to the page in `report.json`. Run it before believing a page.
 
 ## Is a sheet traced on a processor good enough to read?
 
-Test: sheets traced without a GPU by the prototype of [`../sheets`](../sheets) in two blocks, read with this tool, then compared pixel by pixel with the ink of the published surface at the same papyrus point, same model. The null is the same map slid at random; the ceiling is one published mesh (PHerc0841 w00) read twice with different tiles: 0.968.
+Test: sheets traced without a GPU by [`../sheets`](../sheets) (commit 0f56477) in the blocks of its benchmark that nobody tuned anything on (`role: measure`), read with this tool, then compared point by point with the ink of the published surface, read the same way. A block is 1024 voxels wide, about 1 cm.
 
-| Block | PHerc0139, z 3575 to 4617 | PHercParis4, z 14848 to 15872 (level 2) |
-|---|---|---|
-| Compared with | published windings w023 to w059 | published spiral fit g19 |
-| Sheets read (0.3 cm2 or more) | 50, 40.4 cm2 | 54, 24.9 cm2 |
-| Lie on a published surface and can be compared | 33, 28.4 cm2 | 53, 20.2 cm2 |
-| Correlation of the ink, sheets with 3% ink or more | median **0.89**, worst 0.70 (26 sheets) | median **0.90**, worst 0.45 (45 sheets) |
-| Better than 95% of the slid maps | 33 of 33 | 52 of 53 |
-| Next to the published surface but not on it | 3 sheets, 2.5 cm2 | 1 sheet, 0.4 cm2 |
+| Block | Sheets of 0.3 cm2 or more | Lie on a published mesh | On the same sheet | On another winding | 6 to 20 voxels off | Ink, r where they touch: median, worst | Ink, r whole sheet: median, worst |
+|---|---|---|---|---|---|---|---|
+| PHerc0139, 0139-1 | 56, 35.6 cm2 | 36, 15.7 cm2 | 71% | 9% | 19% | 0.87, 0.66 | 0.81, 0.31 |
+| PHerc0139, 0139-2 | 18, 10.1 cm2 | 11, 5.3 cm2 | 82% | 10% | 7% | 0.91, 0.43 | 0.91, 0.31 |
+| PHercParis4, P4-1 | 36, 15.6 cm2 | 16, 5.0 cm2 | 60% | 7% | 33% | 0.91, 0.67 | 0.86, 0.65 |
+| PHercParis4, P4-2 | 13, 5.7 cm2 | 10, 3.6 cm2 | 64% | 4% | 32% | 0.93, 0.76 | 0.90, 0.38 |
+| PHerc0814, 0814-1 | 30, 13.5 cm2 | 12, 4.8 cm2 | 82% | 0% | 18% | 0.89, 0.60 | 0.87, 0.38 |
+| PHerc1447, 1447-1 | 3, 1.1 cm2 | none | | | | | |
+| **all** | 156, 81.6 cm2 | 85, 34.4 cm2 | 72% | 7% | 20% | **0.90**, 0.43 | **0.85**, 0.31 |
 
-So yes: where the sheet lies on the right papyrus, the ink is the same strokes in the same places. The four sheets that are next to a published surface but not on it could not be compared, and nothing in their ink map or score (0.3 to 1.1) warns that the sheet is wrong: checking the surface is a separate job. The model was trained on both scrolls. PHerc0139 was read with Reader V3, PHercParis4 with Argus V3. Most of the other sheets lie outside the published surfaces, so nothing can be said about them.
+r is the correlation of the two ink maps after a blur of 60 um, over the 69 sheets where the published surface has 3% ink or more. "Touch": only where the two surfaces are within 6 voxels. "Whole sheet": wherever the published surface is within 25 voxels, which is what a reader sees. All 69 beat the same map slid at random. The ceiling is about 0.97: one published mesh read twice with different tiles.
 
-![published mesh above, sheet traced on a processor below](img/cpu_vs_published.png)
+**So half of the traced sheets show the page nearly as the published mesh does, and one in ten does not** (7 of 69 have r under 0.5 over the whole sheet). Parts of these sheets lie on the next winding or between two windings, and nothing in their ink map or score says so. Checking the surface is a separate job. More than half of the traced area has no published mesh near it, so nothing can be said about it. The model was trained on the three scrolls that could be compared.
 
-*PHerc0139: the first five comparable sheets of the ranking.*
+In 30 of the 69 sheets the model floods more than a tenth of the sheet: it calls nearly everything ink. It does so on the published mesh too. Without those sheets the two medians are 0.88 and 0.83.
 
-![spread, PHerc0139](img/cpu_spread.png)
-![spread, PHercParis4](img/cpu_spread_P4.png)
+![published mesh above, sheet traced on a processor below](img/traced.png)
 
-*Best, upper quarter, median, lower quarter and worst sheet of each block, among those with 3% ink or more.*
+*Best, upper quarter, median, lower quarter and worst of the 69 sheets, by r over the whole sheet.*
 
 ## Many sheets, one night
 
 ```bash
-python ink.py batch folder_of_tifxyz SCAN.zarr -o out --umbilicus umbilicus.json --hours 9
+python ink.py batch folder_of_tifxyz SCAN.zarr -o out --hours 9
 ```
 
 - Every sheet gets its folder as soon as it is done. Kill it at any moment and run the same command again: it goes on where it stopped. `--hours` stops by itself. A sheet that fails leaves `error.txt` and does not stop the others.
+- A finished sheet is read again when anything that could change the result has changed: any option, the axis, the model, or the sheet itself.
+- A sheet in several pieces is read whole: every piece over `--min-piece-cm2` (0.05) is flattened and put near its place on one page. `area_not_read` in the report and the ranking is what was left out, with a warning above 2%.
+- `ranking.html` and `ranking.csv` sort the sheets by how much they look like writing: strokes of pen width, connected pieces of letter size, and rows that run along the horizontal fibres. The rows are compared with the same map after its vertical strips are slid at random (`row_z`).
 - Sheets are visited in space order, so the chunks in memory are used again.
-- `--umbilicus` tells which face is the written one. Without it the scroll axis is estimated from the sheets when they surround it (same face as with the published umbilicus on 341 of 341 pieces cut from the published PHerc0139 windings); when they do not, both faces are read, at twice the cost.
-- `ranking.html` and `ranking.csv` sort the sheets by how much they look like writing: strokes of pen width, connected pieces of letter size, and above all rows that run along the horizontal fibres. The rows are compared with the same map after its vertical strips are slid at random (`row_z`).
 
-Measured on the two blocks above, 2 threads, on a machine shared with many other jobs: 129 sheets, 52 to 67 cm2 per hour, no failures. One run was killed with SIGKILL after 18 finished sheets and went on with the other 56. At that rate a night of 9 hours reads about 500 cm2 (extrapolated).
+Measured on the blocks above, 2 threads, on a machine shared with many other jobs: 316 sheets and pieces, 133 cm2, no failures, 112 to 197 cm2 per hour, 0.6% of the area of the traced sheets not read. The run was stopped and started again about every ten minutes.
 
-How far to trust the ranking: in the PHerc0139 block, where most papyrus shows little ink, the score follows the ink of the published mesh (Spearman 0.70, 33 sheets) and the first ten are all written. In the PHercParis4 block nearly every sheet is written and small (0.46 cm2 on average), and there the score does not order them (Spearman 0.16). In some 1.7 cm2 control windows shuffled papyrus or the wrong face scored as high as the real page. It is a reading order, not a detector.
+![one traced winding](img/winding.jpg)
 
-## Cost, and which model
+*What a night gives: one winding of PHerc0139, 27 cm long and 1 cm high, traced on a processor and read in one go. Rows of letters on the left and right, and in the middle a long stretch that the model floods.*
 
-Processor seconds, 2 threads of a 2.1 GHz Xeon with AMX, on a busy machine:
+**Flooded papyrus.** On some stretches the model calls nearly everything ink, on published meshes too. We do not know why. This winding came out as the best sheet of all until we saw the picture. Now stretches where more than 60% of a 4 mm square is ink are left out of the score, their share is given in the report and the ranking (`flooded`), and there is a warning above 10%. On the 18 pages with published labels the share is 0 to 9%.
 
-| Step | Processor s per cm2 |
-|---|---|
-| flattened layers, 33 deep | 3.3 to 3.8 |
-| ink, 25% overlap (the default) | 8.5 |
-| ink, 50% overlap | 16 to 18 |
+How far to trust the ranking: not far. On the sheets that can be compared, the score follows the ink of the published mesh only weakly (Spearman 0.26 to 0.51 in the five blocks; -0.30 to 0.38 before flooded stretches were left out). In some control windows shuffled papyrus or the wrong side scored as high as the real page. It is a reading order, not a detector.
 
-One 256 x 256 tile of the same network (`rectina-m6`) by runtime:
+## Cost
 
-| Runtime | Processor s |
-|---|---|
-| ONNX Runtime, INT8 file of vesuvius-lite | 3.9 |
-| ONNX Runtime, float32 | 1.24 |
-| OpenVINO, float32 | 0.72 |
-| **OpenVINO, bfloat16 (used here when the processor has it)** | **0.25** |
+Processor seconds on 2 threads of a 2.1 GHz Xeon with AMX, on a busy machine.
 
-On this processor the INT8 file is the slowest choice. Processors without AMX or AVX512-BF16 fall back to float32: expect about three times the ink cost above (estimated from the table, not measured on such a machine). The network is written directly in OpenVINO and reads the original checkpoints with numpy; it differs from the PyTorch network by at most 0.008 in probability in bfloat16 and 0.00003 in float32.
-
-All the open models below are the same network with different weights, so they cost the same. AUC:
-
-| Model | tuning segments (3) | test segments (5) | Licence |
+| Page | Size, step of the mesh | Processor s per cm2 | Peak memory |
 |---|---|---|---|
-| `argus-v3` (default) | **0.911** | 0.913 | MIT |
-| `rectina-m6` | 0.906 | 0.903 | MIT |
-| `reader-v3` | 0.905 | **0.917** | MIT |
-| `reader-v4` | 0.889 | | MIT |
-| `ink-9um` (Vesuvius Challenge baseline) | 0.846 | | MIT |
+| the example above | 4.2 cm2, 20 voxels | 12.7 | 1.8 GB |
+| 156 traced sheets | 0.3 to 1.2 cm2, 10 voxels | 12 to 16 | |
+| PHerc1447 w058, published mesh | 15.4 cm2, 4 voxels | 15.6 | 2.6 GB |
+| the traced winding above | 28.5 cm2, 10 voxels | 13.4 | |
 
-Argus was picked on the tuning segments; on the test segments Reader V3 is ahead by 0.004, which is a tie. `--model argus-v3 rectina-m6` averages several, for twice the cost and 0.004 more AUC on the tuning segments. All of them were trained on PHerc0139, PHerc0814, PHerc1667 and PHercParis4, and all but `ink-9um` also on PHerc0009B, PHerc0172, PHerc0343P and PHerc0500P2. Reader V5 has another architecture and CC BY-NC weights and is not supported.
+About 3.5 of these seconds go into the flattened layers, the rest into the network. `--overlap 0.5` instead of the default 0.25 doubles the network part.
+
+The page is read in blocks of 2048 pixels that are kept on disk, so memory grows slowly with its size, and a page that was stopped goes on at the next block. Flattening alone, which used to run out of memory on large or finely sampled meshes: 22 cm2 at step 4 (PHerc1447 w058, 2.3 million points) in 14 s with 0.7 GB, 48 cm2 at step 20 (PHerc0139 w055) in 8 s with 0.3 GB.
+
+**The time depends on the processor.** The network runs in bfloat16 where the processor has AMX or AVX512-BF16, and in float32 elsewhere. The same page and the same tiles of 256 x 256 pixels (two pages, 78 and 47 tiles):
+
+| Network file | Runtime | Processor s per tile | AUC w00 | AUC 1447 w058, a |
+|---|---|---|---|---|
+| `rectina-m6` | **this tool, bfloat16** (AMX) | 0.21, 0.22 | 0.909 | 0.857 |
+| `rectina-m6` | this tool, float32 | 0.66, 0.67 | 0.909 | 0.857 |
+| `rectina-m6` | this tool, float32, held to AVX2 as on a laptop | 0.87, 0.88 | 0.909 | 0.857 |
+| `rectina-m6-int8.onnx` of vesuvius-lite | ONNX Runtime 1.32, INT8 | 3.44, 3.50 | 0.910 | 0.858 |
+
+So on a processor with AVX2 only, such as most laptops, expect about four times the network cost above. The network is written directly in OpenVINO and reads the original checkpoints with numpy, without torch.
+
+## Which model
+
+All the open models below are the same network with other weights, so they cost the same per tile. AUC, each model with the tile its authors trained it on and 50% overlap:
+
+| Model | Tile, overlap | 3 tuning pages | 4 pages of PHerc1447 | 2 pages of PHerc0841 | Licence |
+|---|---|---|---|---|---|
+| `argus-v3` (default) | 256, 50% | 0.912 | 0.819 | 0.888 | MIT |
+| `rectina-m6` | 384, 50% | 0.910 | 0.824 | 0.885 | MIT |
+| `reader-v3` | 384, 50% | 0.912 | 0.811 | 0.885 | MIT |
+| `reader-v4` | 384, 50% | 0.896 | 0.780 | 0.847 | MIT |
+| `ink-9um` (Vesuvius Challenge baseline) | 128, 50% | 0.842 | 0.677 | 0.734 | MIT |
+
+The first three are equal within 0.003 on the tuning pages; Argus V3 is the default. `--model argus-v3 rectina-m6` averages several, for twice the cost. `--views 8` averages the 8 flips and quarter turns of each tile, for 8 times the cost (+0.004 AUC on three test pages).
+
+## Other tools, and what is new here
+
+- [vesuvius-lite](https://huggingface.co/archie-fox/vesuvius-lite-onnx) also reads ink without a GPU or torch, from a `tifxyz` and the open data bucket, with INT8 exports of eight models, and its card says that it chooses the reading direction by itself. Its code is on GitHub, which we could not reach from the machine used here, so we did not run the program itself. We ran its published network file on our layers (table above): the same AUC to 0.0005, at 4 times the processor time of our float32 held to AVX2 and 16 times that of bfloat16. That is on this one processor; it may do better on others.
+- Reader V5 is a different, three-dimensional network, with weights under CC BY-NC. Its code was out of our reach too, so there is no comparison here. If you have a GPU, look at it.
+- The models are not ours, and neither is the idea of reading ink on a processor. What this tool adds: it takes sheets as they come out of a tracer (not flat, in pieces, either side up); it decides the written side for groups of sheets and says when it cannot; it runs for a night over hundreds of sheets, can be killed at any moment and sorts the result; it reads control pages where the letters cannot be; and it uses bfloat16 where the processor has it.
 
 ## Good to know
 
-- `--hold-out Z0:Z1` blanks a range of the scan as it is read, for people who keep test data apart.
 - A page may come out upside down: which end of a scroll is up is not in the data. `--turn` turns it.
-- Sheets are never mirrored. The written face is the one towards the scroll axis, as in the 10 published segments we checked (PHerc0139, PHerc0211, PHercParis4).
-- The renderer agrees with the published surface volume of PHerc0841 w00 (correlation 0.989 over 28 layers).
-- `python -m pytest tests` runs on a synthetic volume in a few seconds. Tested with Python 3.13 on Linux.
+- `--hold-out Z0:Z1` blanks a range of the scan as it is read, for people who keep test data apart.
+- The layers agree with the published surface volume of the same mesh (PHerc0841 w00, four windows of 512 x 512 pixels, 28 layers): mean r 0.98, and 0.03 to 0.29 with the order of the layers reversed.
+- Every table can be made again with one command: [`eval/`](eval).
+- `python -m pytest tests` runs on a synthetic volume in half a minute. Tested with Python 3.13 on Linux.
 
-Code: MIT. The pictures are made from Vesuvius Challenge data, CC BY-NC 4.0. Models belong to their authors: [Argus V3](https://huggingface.co/ruiconte/argus-v3), [Rectina](https://huggingface.co/evilaliv3/rectina), [Reader V3](https://huggingface.co/domenicor046/reader-v3), [Reader V4](https://huggingface.co/domenicor046/reader-v4), [ink_9um](https://huggingface.co/scrollprize/ink_9um); the INT8 files compared above are from [vesuvius-lite](https://huggingface.co/archie-fox/vesuvius-lite-onnx).
+Code: MIT. The pictures are made from Vesuvius Challenge data, CC BY-NC 4.0. Models belong to their authors: [Argus V3](https://huggingface.co/ruiconte/argus-v3), [Rectina](https://huggingface.co/evilaliv3/rectina), [Reader V3](https://huggingface.co/domenicor046/reader-v3), [Reader V4](https://huggingface.co/domenicor046/reader-v4), [ink_9um](https://huggingface.co/scrollprize/ink_9um); the INT8 file compared above is from [vesuvius-lite](https://huggingface.co/archie-fox/vesuvius-lite-onnx).

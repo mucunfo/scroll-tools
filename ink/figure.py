@@ -1,52 +1,111 @@
-"""Pictures of a read sheet, every one with a 1 cm bar."""
+"""Pictures of a sheet, every one with a 1 cm bar."""
+
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-
-def grey(a, m, lo=None, hi=None):
-    v = a[m] if m.any() else np.zeros(1); lo = np.percentile(v, 1) if lo is None else lo; hi = np.percentile(v, 99.5) if hi is None else hi
-    return (np.clip((a - lo) / max(hi - lo, 1e-6), 0, 1) * 255 * m).astype(np.uint8)
+BACKGROUND = (18, 18, 18)
 
 
-def ink_window(p, m):
-    """Display window: background black, the strongest ink white; never stretched so far that an empty sheet looks written."""
-    v = p[m] if m.any() else np.zeros(1); lo = float(np.percentile(v, 60)); return lo, max(float(np.percentile(v, 99.7)), lo + .25)
+def picture(image):
+    return image if isinstance(image, Image.Image) else Image.fromarray(image)
 
 
-def composite(A, half, back=False):
-    """Papyrus as the eye would see it from the written face: mean of the first 60 um or so under it."""
-    return (A[half - 1:half + 6] if back else A[half - 5:half + 2]).astype(np.float32).mean(0)
+def in_strips(make, *maps, rows=1024):
+    """make(*maps), strip after strip, so that a large page needs little more memory than its result."""
+    return np.concatenate([make(*(m[i : i + rows] for m in maps)) for i in range(0, len(maps[0]), rows)])
 
 
-def bar(img, um, text='', cm=1.0):
-    """Strip under the picture: a bar of `cm` centimetres, then the caption wrapped to the width of the picture."""
-    img = (img if isinstance(img, Image.Image) else Image.fromarray(img)).convert('RGB'); L = cm * 1e4 / um; s = max(12, int(min(img.width / 45, 40))); f = ImageFont.load_default(s); d = ImageDraw.Draw(img); W = max(img.width, int(L + 6 * s)); lines = ['']
-    for w in (text or '').split():
-        t = (lines[-1] + ' ' + w).strip()
-        if d.textlength(t, font=f) > W - 2 * s and lines[-1]: lines.append(w)
-        else: lines[-1] = t
-    q = 1.35 * s; o = Image.new('RGB', (W, int(img.height + 2 * s + q * len([l for l in lines if l]) + .4 * s)), (18, 18, 18)); o.paste(img, (0, 0)); d = ImageDraw.Draw(o); y = img.height + s; t = max(2, s // 6)
-    d.rectangle([s, y - t, s + L, y + t], fill=(255, 255, 255)); d.text((s + L + .6 * s, y - .65 * s), f'{cm:g} cm', font=f, fill=(255, 255, 255))
-    for i, l in enumerate(lines): d.text((s, y + .8 * s + i * q), l, font=f, fill=(200, 200, 200))
-    return o
+def grey(values, mask, low=None, high=None):
+    """8 bit picture of a map; low and high default to its 1st and 99.5th percentile."""
+    inside = values[mask] if mask.any() else np.zeros(1)
+    low = np.percentile(inside, 1) if low is None else low
+    high = np.percentile(inside, 99.5) if high is None else high
+    low, span = np.float32(low), np.float32(max(high - low, 1e-6))
+    return in_strips(lambda v, m: (np.clip((v - low) / span, 0, 1) * 255 * m).astype(np.uint8), values, mask)
 
 
-def overlay(c, p, m):
-    """Ink in warm red over the papyrus fibres."""
-    g = grey(c, m).astype(np.float32) * .8; lo, hi = ink_window(p, m); a = np.clip((p - lo) / (hi - lo), 0, 1)[..., None] * .85 * m[..., None]
-    return (g[..., None] * (1 - a) + a * np.float32([255, 60, 30])).astype(np.uint8)
+def ink_window(ink, mask):
+    """Display window: the background is black and the strongest ink is white, but the range is never narrower than 0.25,
+    so that an empty sheet does not look written."""
+    inside = ink[mask] if mask.any() else np.zeros(1)
+    low = float(np.percentile(inside, 60))
+    return low, max(float(np.percentile(inside, 99.7)), low + 0.25)
 
 
-def fit(img, width):
-    img = img if isinstance(img, Image.Image) else Image.fromarray(img); return img if img.width <= width else img.resize((width, round(img.height * width / img.width)), Image.LANCZOS)
+def fibres(stack, half, back=False):
+    """The papyrus as the eye would see it from the written face: mean of the first 60 um or so under it."""
+    layers = stack[half - 1 : half + 6] if back else stack[half - 5 : half + 2]
+    return layers.astype(np.float32).mean(0)
 
 
-def panel(tiles, um, cols=3, width=560, caption=None):
-    """[(title, uint8 image)] at one common scale -> one picture with a single 1 cm bar."""
-    k = min(1, width / max(i.shape[1] for _, i in tiles)); f = ImageFont.load_default(17); im = [(t, Image.fromarray(i).convert('RGB').resize((max(1, round(i.shape[1] * k)), max(1, round(i.shape[0] * k))), Image.LANCZOS)) for t, i in tiles]
-    w = max(i.width for _, i in im) + 10; rows = [im[a:a + cols] for a in range(0, len(im), cols)]; H = [max(i.height for _, i in r) + 34 for r in rows]
-    o = Image.new('RGB', (w * min(cols, len(im)), sum(H)), (18, 18, 18)); d = ImageDraw.Draw(o); y = 0
-    for r, h in zip(rows, H):
-        for j, (t, i) in enumerate(r): d.text((j * w + 4, y + 6), t, font=f, fill=(255, 255, 255)); o.paste(i, (j * w, y + 30))
-        y += h
-    return bar(o, um / k, caption)
+def overlay(papyrus, ink, mask):
+    """Ink in warm red over the fibres."""
+    low, high = ink_window(ink, mask)
+    red = np.float32([255, 60, 30])
+
+    def mix(under, ink, mask):
+        alpha = np.clip((ink - low) / (high - low), 0, 1)[..., None] * np.float32(0.85) * mask[..., None]
+        return (under[..., None] * np.float32(0.8) * (1 - alpha) + alpha * red).astype(np.uint8)
+
+    return in_strips(mix, grey(papyrus, mask), ink, mask)
+
+
+def bar(image, um, caption='', cm=1.0):
+    """The picture with a strip under it: a bar of `cm` centimetres, then the caption, wrapped to the width."""
+    image = picture(image).convert('RGB')
+    length = cm * 1e4 / um
+    size = max(12, int(min(image.width / 45, 40)))
+    font = ImageFont.load_default(size)
+    width = max(image.width, int(length + 6 * size))
+
+    draw = ImageDraw.Draw(image)
+    lines = ['']
+    for word in (caption or '').split():
+        longer = (lines[-1] + ' ' + word).strip()
+        if lines[-1] and draw.textlength(longer, font=font) > width - 2 * size:
+            lines.append(word)
+        else:
+            lines[-1] = longer
+    lines = [line for line in lines if line]
+
+    spacing = 1.35 * size
+    out = Image.new('RGB', (width, int(image.height + 2.4 * size + spacing * len(lines))), BACKGROUND)
+    out.paste(image, (0, 0))
+    draw = ImageDraw.Draw(out)
+    y, thick = image.height + size, max(2, size // 6)
+    draw.rectangle([size, y - thick, size + length, y + thick], fill=(255, 255, 255))
+    draw.text((size + length + 0.6 * size, y - 0.65 * size), f'{cm:g} cm', font=font, fill=(255, 255, 255))
+    for i, line in enumerate(lines):
+        draw.text((size, y + 0.8 * size + i * spacing), line, font=font, fill=(200, 200, 200))
+    return out
+
+
+def fit(image, width):
+    image = picture(image)
+    if image.width <= width:
+        return image
+    return image.resize((width, round(image.height * width / image.width)), Image.LANCZOS)
+
+
+def panel(tiles, um, columns=3, width=560, caption=None):
+    """[(title, uint8 picture)] at one common scale -> one picture with a single 1 cm bar."""
+    scale = min(1, width / max(image.shape[1] for _, image in tiles))
+    font = ImageFont.load_default(17)
+    small = []
+    for title, image in tiles:
+        image = Image.fromarray(image).convert('RGB')
+        size = max(1, round(image.width * scale)), max(1, round(image.height * scale))
+        small.append((title, image.resize(size, Image.LANCZOS)))
+
+    cell = max(image.width for _, image in small) + 10
+    rows = [small[i : i + columns] for i in range(0, len(small), columns)]
+    heights = [max(image.height for _, image in row) + 34 for row in rows]
+    out = Image.new('RGB', (cell * min(columns, len(small)), sum(heights)), BACKGROUND)
+    draw = ImageDraw.Draw(out)
+    y = 0
+    for row, height in zip(rows, heights):
+        for i, (title, image) in enumerate(row):
+            draw.text((i * cell + 4, y + 6), title, font=font, fill=(255, 255, 255))
+            out.paste(image, (i * cell, y + 30))
+        y += height
+    return bar(out, um / scale, caption)
