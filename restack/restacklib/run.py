@@ -83,7 +83,7 @@ def main(a):
         files.append(f)
     rep = write_all(frame, B, files, a); infos = [json.loads(str(np.load(f)['info']))['info'] for f in files]
     if tmp: shutil.rmtree(tmp)
-    rep = dict(slices=[z0, z1], hand=frame.hand, hand_from='--hand' if a.hand else frame.note, bands=infos, **rep, seconds=round(time.time() - t0, 1), peak_memory_gb=round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6, 2), options=o); json.dump(rep, open(f'{a.out}/report.json', 'w'), indent=1); C.log(f'done in {time.time() - t0:.0f} s, {rep["peak_memory_gb"]} GB -> {a.out}')
+    rep = dict(slices=[z0, z1], hand=frame.hand, hand_from='--hand' if a.hand else frame.note, bands=infos, **rep, seconds=round(time.time() - t0, 1), processor_seconds=round(time.process_time(), 1), peak_memory_gb=round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6, 2), options=o); json.dump(rep, open(f'{a.out}/report.json', 'w'), indent=1); C.log(f'done in {time.time() - t0:.0f} s, {rep["peak_memory_gb"]} GB -> {a.out}')
 
 
 # ---------------------------------------------------------------- writing
