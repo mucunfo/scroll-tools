@@ -64,7 +64,7 @@ def source(path, level):
     if not m or not u: return m and m[1], k, None
     try:
         with urllib.request.urlopen(f'{u[1]}?list-type=2&delimiter=/&prefix={u[2]}volumes/{m[1]}-', timeout=60) as r: v = re.findall(r'<Prefix>[^<]*/([^<]*-([\d.]+)um-[^<]*?)(?:\.zarr)?/</Prefix>', r.read().decode())
-        return (v[0][0], k, float(v[0][1]) * 2 ** k) if v else (m[1], k, None)
+        v.sort(key=lambda e: len(e[0])); return (v[0][0], k, float(v[0][1]) * 2 ** k) if v else (m[1], k, None)          # the shortest name: the others are copies in other formats
     except OSError: return m[1], k, None
 
 
@@ -145,9 +145,9 @@ def stage_export(work, out, blocks, box, um, min_cm2, threads, up=1, where=None,
     with ThreadPoolExecutor(threads) as ex: list(ex.map(one, range(n)))
     LIB.sheets_close(ctypes.c_void_p(h)); keep = [i for i in sorted(rows) if rows[i]['area'] * k2 >= min_cm2]; name = {i: f's{i:05d}' for i in keep}
     on = {i: [] for i in keep}; under = {i: [] for i in keep}; per = 58 * k2 / 2        # one vote is one surfel looking at the other sheet; both sides vote
-    for a, b, up, dn in stack.tolist():
-        if a in on and b in on and up + dn >= 20:
-            lo, hi, w = (a, b, up) if up >= dn else (b, a, dn); r = dict(overlap_cm2=round((up + dn) * per, 4), agreement=round(w / (up + dn), 3)); on[lo].append(dict(sheet=name[hi], **r)); under[hi].append(dict(sheet=name[lo], **r))
+    for a, b, over, below in stack.tolist():
+        if a in on and b in on and over + below >= 20:
+            lo, hi, w = (a, b, over) if over >= below else (b, a, below); r = dict(overlap_cm2=round((over + below) * per, 4), agreement=round(w / (over + below), 3)); on[lo].append(dict(sheet=name[hi], **r)); under[hi].append(dict(sheet=name[lo], **r))
     idx = []; finer = lambda v: (v + .5) * up - .5 if up != 1 else v
     for i in keep:
         r = rows[i]; w = wind[start[i]:start[i + 1]]; v = np.bincount(w - w.min()); big = lambda q: sorted(q, key=lambda e: -e['overlap_cm2'])
