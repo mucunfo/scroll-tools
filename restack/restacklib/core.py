@@ -2,6 +2,8 @@
 import os, sys, time
 import numpy as np
 from scipy import ndimage as ni
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 from . import fit as F, native as N
 
@@ -9,8 +11,9 @@ DEFAULT = dict(
     block=768, margin=24, radius=10, reach=60.,     # fragments
     tile=96, min_frag=4,                            # a fragment votes in pieces of about this many voxels
     tie=100., cross=10., touch=1.,                   # same sheet: inside a fragment, across blocks, between fragments that touch
-    step=.3, order=2., wide=1.6,                    # next sheet: +1 expected, order never broken; gaps wider than this many pitches may hide a sheet; doubt: weight of +1 where the fit counts more
-    doubt=.25, prior=.06, trust=40., own=0., local=0., around=1.)                 # vote of the fit, and how much more it counts where the fit already rides on a sheet
+    step=.15, order=2., wide=1.6, double=6.5,                    # next sheet: +1 expected, order never broken; gaps wider than this many pitches may hide a sheet; doubt: weight of +1 where the fit counts more;
+                                                    # double: gap in voxels under which two surfaces may be the two faces of one sheet
+    doubt=.25, prior=.06, trust=40., own=0., local=0., around=1., steady=.75, long=8)                 # vote of the fit, and how much more it counts where the fit already rides on a sheet
 INSIDE, TOUCH, CROSS, NEXT = range(4)
 log = lambda *a: print(*a, file=sys.stderr, flush=True)
 
@@ -25,12 +28,12 @@ def _block(a, lo, fit, o):
     ref = fx[i[first]]; jump = np.zeros(len(s)); jump[i] = -np.rint(fx[i] - ref[node[i]])           # winding of a surfel = winding of its piece + jump (the angle wraps inside some pieces)
     def pairs(a, b, up):
         k = (node[a] >= 0) & (node[b] >= 0) & (node[a] != node[b]); a, b = a[k], b[k]; return k, node[a], node[b], jump[a] - np.rint(fx[b] - fx[a]) - jump[b] + up
-    E = []; a, b = r['same'][:, 0], r['same'][:, 1]; k, x, y, t = pairs(a, b, 0); E.append((x, y, np.where(frag[a[k]] == frag[b[k]], INSIDE, TOUCH), t, t, np.clip(r['same_w'][k], .1, 1) * np.minimum(1, r['same'][k, 2] / 24)))
+    E = []; a, b = r['same'][:, 0], r['same'][:, 1]; k, x, y, t = pairs(a, b, 0); E.append((x, y, np.where(frag[a[k]] == frag[b[k]], INSIDE, TOUCH), t, t, np.clip(r['same_w'][k], .1, 1) * np.minimum(1, r['same'][k, 2] / 24), np.zeros(len(x))))
     a, b = r['nxt'].T; f = sg[a] < 0; a, b = np.where(f, b, a), np.where(f, a, b); gp, gw = r['nxt_gw'].T; q = node[a] >= 0
     pit = np.bincount(node[a[q]], gp[q], m) / np.maximum(np.bincount(node[a[q]], minlength=m), 1); g = np.where(q, gp / np.maximum(pit[np.maximum(node[a], 0)], 1), 1); g = np.maximum(g, gp / float(np.median(gp)) * .6) if len(gp) else g
-    k, x, y, t = pairs(a, b, 1); g, gw = g[k], gw[k]; E.append((x, y, np.full(len(x), NEXT), t, t + np.where(g < o['wide'], 0, np.maximum(1, np.rint(g) - 1)), gw))
-    x, y, kind, t, t2, w = (np.concatenate(v) for v in zip(*E)); fl = x > y; x, y = np.where(fl, y, x), np.where(fl, x, y); t, t2 = np.where(fl, -t2, t), np.where(fl, -t, t2); kind = np.where((kind == NEXT) & fl, NEXT + 1, kind)      # NEXT + 1: the pair is stored outer, inner
-    key = np.stack([x, y, kind, t, t2], 1).astype(np.int64); kk = (((key[:, 0] * m + key[:, 1]) * 8 + key[:, 2]) * 64 + key[:, 3] + 32) * 64 + key[:, 4] + 32; _, fi, inv = np.unique(kk, return_index=True, return_inverse=True)
+    k, x, y, t = pairs(a, b, 1); g, gw, gp = g[k], gw[k], gp[k]; E.append((x, y, np.full(len(x), NEXT), t, t + np.where(g < o['wide'], 0, np.maximum(1, np.rint(g) - 1)), gw, np.where(gp < o['double'], 2, np.where(gp < o['double'] + 2, 1, 0))))
+    x, y, kind, t, t2, w, thin = (np.concatenate(v) for v in zip(*E)); fl = x > y; x, y = np.where(fl, y, x), np.where(fl, x, y); t, t2 = np.where(fl, -t2, t), np.where(fl, -t, t2); kind = np.where((kind == NEXT) & fl, NEXT + 1, kind)      # NEXT + 1: the pair is stored outer, inner
+    key = np.stack([x, y, kind, t, t2, thin], 1).astype(np.int64); kk = ((((key[:, 0] * m + key[:, 1]) * 8 + key[:, 2]) * 64 + key[:, 3] + 32) * 64 + key[:, 4] + 32) * 4 + key[:, 5]; _, fi, inv = np.unique(kk, return_index=True, return_inverse=True)
     return dict(c=c[i].astype(np.float32), n=(s[i, 3:6] * sg[i, None] * 127).astype(np.int8), area=np.minimum(s[i, 7], 250).astype(np.uint8), node=node[i].astype(np.int32), jump=jump[i].astype(np.int8), phase=ph[i], dist=e[i], tile=tile[first].astype(np.int32), edge=key[fi].astype(np.int32), weight=np.bincount(inv.ravel(), w).astype(np.float32))
 
 
@@ -60,7 +63,7 @@ def pieces(read, fit, z0, z1, o=DEFAULT, cache=None, verbose=True, only=None):
         w = np.flatnonzero(np.abs(c[k, 1] / 256 - by - .5) < .5 + 12 / 256); pr = cKDTree(c[k[w]]).query_pairs(o['radius'] + 2., output_type='ndarray'); a, b = w[pr[:, 0]], w[pr[:, 1]]; q = S['block'][k[a]] != S['block'][k[b]]; a, b = a[q], b[q]; ka, kb = k[a], k[b]; na, nb, d = S['n'][ka] / 127., S['n'][kb] / 127., c[kb] - c[ka]
         q = ((na * nb).sum(1) > .85) & (np.abs((d * na).sum(1)) < 2) & (np.abs((d * nb).sum(1)) < 2); a, b, ka, kb = a[q], b[q], ka[q], kb[q]; X.append(np.stack([S['node'][ka], S['node'][kb], np.full(len(ka), CROSS), (S['jump'][ka] - np.rint(fx[b] - fx[a]) - S['jump'][kb])], 1).astype(np.int64))
     if X:
-        X = np.concatenate(X); fl = X[:, 0] > X[:, 1]; X[fl] = np.c_[X[fl, 1], X[fl, 0], X[fl, 2], -X[fl, 3]]; X, n = np.unique(X, axis=0, return_counts=True); S['edge'] = np.concatenate([S['edge'], np.c_[X, X[:, 3]].astype(np.int32)]); S['weight'] = np.r_[S['weight'], n.astype(np.float32)]
+        X = np.concatenate(X); fl = X[:, 0] > X[:, 1]; X[fl] = np.c_[X[fl, 1], X[fl, 0], X[fl, 2], -X[fl, 3]]; X, n = np.unique(X, axis=0, return_counts=True); S['edge'] = np.concatenate([S['edge'], np.c_[X, X[:, 3], X[:, 0] * 0].astype(np.int32)]); S['weight'] = np.r_[S['weight'], n.astype(np.float32)]
     return S
 
 
@@ -78,12 +81,26 @@ def trust(S, off, o=DEFAULT):
     return (np.clip((own[node] - o['own']) / .3, 0, 1) * np.clip((local - o['local']) / .2, 0, 1)).astype(np.float32), rides
 
 
+def steady(S, o=DEFAULT, verbose=False):
+    """0..1 per piece: is the count of the fit worth trusting here?  Measured on the papyrus itself: followed along one connected sheet, does the fit keep one number?"""
+    m = len(S['tile']); node = S['node']; f = ni.median(S['phase'] - S['jump'], node, np.arange(m)); q = S['edge'][:, 2] == INSIDE; x, y, t = S['edge'][q][:, [0, 1, 3]].T
+    a, b, t = np.r_[x, y], np.r_[y, x], np.r_[t, -t]; od = np.argsort(a, kind='stable'); a, b, t = a[od], b[od], t[od]; ptr = np.searchsorted(a, np.arange(m + 1)); n, comp = connected_components(coo_matrix((np.ones(len(a)), (a, b)), (m, m)), directed=False)
+    P = np.full(m, 1 << 20); front = np.unique(comp, return_index=True)[1]; P[front] = 0
+    while len(front):                                       # numbers along each sheet, from one root per sheet
+        c = ptr[front + 1] - ptr[front]; e = np.repeat(ptr[front] - np.r_[0, np.cumsum(c)[:-1]], c) + np.arange(c.sum()); k = P[b[e]] == 1 << 20; e = e[k]; P[b[e]] = P[a[e]] + t[e]; front = np.unique(b[e])
+    w = np.bincount(node, S['area'], m); size = np.bincount(comp, minlength=n)[comp]; ok = (np.abs(f - P - ni.median(f - P, comp, np.arange(n))[comp]) < .5) * 1.; w = np.where(size >= o['long'], w, 0)
+    g = S['tile'] - S['tile'].min(0); shp = g.max(0) + 1; i = np.ravel_multi_index(g.T, shp); blur = lambda v: ni.gaussian_filter(np.bincount(i, v, np.prod(shp)).reshape(shp).astype(np.float32), 2.).ravel()[i]; q = blur(w * ok) / np.maximum(blur(w), 1e-3)
+    if verbose: log('  the fit keeps one number along %.3f of the long pieces of papyrus' % (np.sum(w * ok) / max(w.sum(), 1e-6)))
+    return np.clip((q - o['steady']) / .15, 0, 1).astype(np.float32)
+
+
 def number(S, o=DEFAULT, use=None, votes=None, verbose=True):
     """winding of every surfel, integer gauge K (psi = K + angle/2pi).  use: mask over pieces; votes: (piece, W, weight) from outside, e.g. the band below"""
-    m = len(S['tile']); node, jump = S['node'], S['jump'].astype(np.float32); area = S['area'] / 60.; off = usual_offset(S); T, rides = trust(S, off, o); k = np.ones(len(node), bool) if use is None else use[node]
+    m = len(S['tile']); node, jump = S['node'], S['jump'].astype(np.float32); area = S['area'] / 60.; off = usual_offset(S); T0, rides = trust(S, off, o); T = T0 * steady(S, o, verbose)[node]; k = np.ones(len(node), bool) if use is None else use[node]
     sn, sv, sw = node[k], (S['phase'] - jump)[k], (o['prior'] * area * (1 + o['trust'] * T))[k]
     if votes is not None: sn, sv, sw = np.r_[sn, votes[0]], np.r_[sv, votes[1]], np.r_[sw, votes[2]]
-    x, y, kind, t, t2 = S['edge'].T; w = S['weight']; q = np.ones(len(x), bool) if use is None else use[x] & use[y]; x, y, kind, t, t2, w = (v[q] for v in (x, y, kind, t, t2, w)); same = np.choose(np.minimum(kind, 3), [o['tie'], o['touch'], o['cross'], 0]); tight = t == t2; st = o['step']
+    x, y, kind, t, t2, thin = S['edge'].T; w = S['weight']; q = np.ones(len(x), bool) if use is None else use[x] & use[y]; x, y, kind, t, t2, thin, w = (v[q] for v in (x, y, kind, t, t2, thin, w)); t, t2 = np.where((kind == NEXT) & (thin > 0), t - 1, t), np.where((kind == NEXT + 1) & (thin > 0), t2 + 1, t2)      # a very thin gap: two faces of one sheet, or two sheets
+    same = np.choose(np.minimum(kind, 3), [o['tie'], o['touch'], o['cross'], 0]); tight = t == t2; st = o['step']
     lo = np.where(kind < NEXT, same, np.where(kind == NEXT, np.where(tight, st, 0) + o['order'], np.where(tight, st, .1 * st))) * w; hi = np.where(kind < NEXT, same, np.where(kind == NEXT, np.where(tight, st, .1 * st), np.where(tight, st, 0) + o['order'])) * w
     W0 = np.zeros(m, int); u = np.unique(sn); f = np.zeros(m); f[u] = ni.median(sv, sn, u); W0 = np.rint(f).astype(int)
     # the fit counts more turns between two sheets than we see there: a sheet may be missing from the prediction, so its count is only weakly doubted
@@ -93,7 +110,12 @@ def number(S, o=DEFAULT, use=None, votes=None, verbose=True):
     tt = time.time(); W, en, cuts = N.solve(m, sn, sv, sw, *E, W0)
     d = W[y] - W[x]; bad = lo * np.maximum(0, t - d) + hi * np.maximum(0, d - t2); tot = np.bincount(x, lo + hi, m) + np.bincount(y, lo + hi, m); strain = (np.bincount(x, bad, m) + np.bincount(y, bad, m)) / np.maximum(tot, 1e-6); K = W[node] + jump.astype(int)
     if verbose: log(f'  {m if use is None else use.sum()} pieces, {len(x)} relations, {cuts} cuts, {time.time() - tt:.1f} s; energy {en[0]:.0f} -> {en[1]:.0f}; fit rides on {np.average(rides[k], weights=area[k]):.2f} of the papyrus, offset {off:.2f}; moved to another turn {np.average(np.abs(K[k] - S["phase"][k]) > .75, weights=area[k]):.3f}')
-    return dict(K=K, W=W, off=off, trust=T, rides=rides, strain=strain, energy=en)
+    return dict(K=K, W=W, off=off, trust=T, step=T0, rides=rides, strain=strain, energy=en)
+
+
+def local(S, R):
+    """the cautious answer: numbers of the fit, changed by one turn at most and never where the fit already is in step with the papyrus"""
+    f = np.rint(S['phase']).astype(int); return dict(R, K=np.where((np.abs(R['K'] - S['phase']) > 1.5) | ((R['step'] > .5) & (R['K'] != f)), f, R['K']))
 
 
 def stability(S, R, o=DEFAULT, n=4, use=None, votes=None, seed=0):

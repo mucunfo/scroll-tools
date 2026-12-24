@@ -18,9 +18,7 @@ def bands(z0, z1, h, ov, skip):
 
 def solve_band(read, fit, z0, z1, o, prev=None, cache=None, mode='number'):
     S = C.pieces(read, fit, z0, z1, o, cache=cache); votes = C.carry(S, fit, prev) if prev else None; R = C.number(S, o, votes=votes)
-    if mode == 'local':                                # numbers may move by one turn at most, and only where the fit is not already right
-        f = np.rint(S['phase']).astype(int); keep = (np.abs(R['K'] - S['phase']) > 1.5) | ((R['trust'] > .5) & (R['K'] != f)); R['K'] = np.where(keep, f, R['K'])
-    R['stable'] = C.stability(S, R, o, votes=votes); return S, R
+    R['stable'] = C.stability(S, R, o, votes=votes); return S, C.local(S, R) if mode == 'local' else R
 
 
 def main(a):
