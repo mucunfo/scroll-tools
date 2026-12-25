@@ -63,3 +63,36 @@ The figure shows the page with the **median** gain, not the best one.
 The first round met its own criterion (results below), but nearly all of the gain came from one band, 17280, which lies at the end of the published fit. We then measured, without ink and without any repaired mesh, how much of the labelled papyrus the **untouched fit** has within 3 voxels in all 15 bands with enough labels: 26% in band 17280, 52% to 81% in the other fourteen. So the draw had caught the only labelled band where the fit is badly off, and the mean of the first round is larger than the scroll as a whole would give.
 
 To see what happens in between, the two bands not drawn where the fit is worst are read too: **7680** (52%) and **10368** (59%), 14 pages, same rules, same program, reported apart and also together with the first round. Written before their meshes and ink maps were made.
+
+# Results
+
+![before and after](../docs/reading.jpg)
+
+## First round: 45 pages, 11.7 cm2
+
+**By the rule written beforehand, the repaired pages read better: mean AUC 0.917 on the untouched fit, 0.918 after the snap, 0.954 after restack, 0.971 on the segments traced by people.** 14 pages gain, 2 lose, 29 stay the same. **The gain is not spread over the scroll. Almost all of it comes from one band**, the one where the fit had left its sheets.
+
+| Argus V3, all 45 pages | mean gain | 95% interval, groups drawn again | bands drawn again | median | worst page | best page | better / worse / same |
+|---|---|---|---|---|---|---|---|
+| **restack - fit** | **+0.037** | +0.004 to +0.082 | +0.003 to +0.115 | +0.001 | -0.142 | +0.321 | 14 / 2 / 29 |
+| **restack - snap** | **+0.036** | +0.003 to +0.081 | +0.002 to +0.111 | +0.001 | -0.147 | +0.306 | 13 / 3 / 29 |
+| snap - fit | +0.001 | -0.003 to +0.006 | | +0.000 | -0.052 | +0.066 | 2 / 3 / 40 |
+| `local` - fit | +0.022 | +0.004 to +0.045 | | +0.001 | -0.059 | +0.224 | 12 / 1 / 32 |
+
+Rectina M6 says the same: restack - fit +0.035 (+0.005 to +0.074), 13 / 3 / 29; restack - snap +0.034 (+0.002 to +0.078), 11 / 3 / 31.
+
+| band | pages | within 3 voxels: fit, snap, restack | AUC: fit | snap | `local` | **restack** | people | legible cells: fit, snap, restack, people |
+|---|---|---|---|---|---|---|---|---|
+| PHercParis4 9984 | 7 | 70%, 77%, 80% | 0.969 | 0.974 | 0.980 | **0.980** | 0.983 | 97%, 96%, 99%, 99% |
+| PHercParis4 13440 | 9 | 70%, 83%, 85% | 0.957 | 0.959 | 0.968 | **0.967** | 0.974 | 92%, 94%, 95%, 94% |
+| PHercParis4 15744 | 17 | 81%, 87%, 86% | 0.982 | 0.981 | 0.982 | **0.982** | 0.982 | 96%, 95%, 96%, 98% |
+| **PHercParis4 17280** | 8 | **26%, 41%, 75%** | **0.800** | **0.809** | 0.899 | **0.981** | 0.983 | **54%, 54%, 99%, 97%** |
+| PHerc0841 14464 | 3 | 36%, 36%, 32% | 0.708 | 0.708 | 0.682 | **0.704** | 0.848 | 50%, 47%, 56%, 72% |
+| PHerc0814 3584 | 1 | 22%, 33%, 51% | 0.655 | 0.603 | 0.728 | **0.727** | 0.947 | 47%, 47%, 58%, 95% |
+
+- **Where the fit has left its sheet (17280), all 8 pages gain**, 7 of them more than 0.02, and end where the segments traced by people end. The snap does nothing for them: the nearest sheet is the wrong one.
+- **Where the fit is right, nothing changes.** On the other 33 pages of PHercParis4 the mean gain is +0.005, with 5 pages better and none worse. The network forgives a surface a few voxels off, so there was little to win.
+- **PHerc0841, a fit no better than chance: no gain.** One page gains 0.16, two lose 0.03 and 0.14. This is what the README says of that scroll: it needs a new fit, not a repair. The page of PHerc0814 gains 0.07 and is still far from readable.
+- `--mode local`, which the README recommends on good fits, is as good where the fit is right and gives half of the gain in the band where it is not.
+
+*Is it the choice of turn?* Not in the protocol, asked afterwards: in band 17280 the fit and the snap were also read one turn further in and one further out (`--shift`). Taking for every page the best of the three turns gives 0.806 for the fit and 0.809 for the snap, against 0.981 for restack.

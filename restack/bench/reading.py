@@ -4,7 +4,7 @@
     python bench/reading.py pages --data DATA                                                             -> bench/reading_pages.json
     python bench/reading.py read  --data DATA --band PHercParis4:15744 --out OUT fit=DIR snap=DIR restack=DIR  -> OUT/PHercParis4_15744.npz
     python bench/reading.py table --out OUT                                                               -> the tables of bench/INK.md
-    python bench/reading.py figure --out OUT --png docs/reading.jpg                                       -> the page of median gain
+    python bench/reading.py figure --out OUT --band PHercParis4:17280 --png docs/reading.jpg              -> the page of median gain, in the band and among all
 
 What is measured and why is in bench/INK.md, written before the first ink map was made.  The first mesh of `read` has to be the untouched fit.
 Uses the renderer and the ink networks of ../ink (pip install -r ../ink/requirements.txt) and the fit reader of restacklib."""
@@ -223,8 +223,11 @@ def table(o):
                 V = d[f'{n}/{m}/value']; row[m] = dict(hit=float(d[f'{n}/{m}/hit'].mean()), auc=[float(curve(*[h[0] for h in histograms(v, ink, np.zeros(len(ink), int))])) for v in V], cells=[legible(v, ink, d[f'{n}/cell']) for v in V], **({} if m == 'human' else dict(on3=float(d[f'{n}/{m}/on3'].mean()), turn=info[m]['turn'])))
             for m in ('fit', 'snap'): row[f'ci_{m}'] = interval(d[f'{n}/{m}/value'][0], d[f'{n}/restack/value'][0], ink, d[f'{n}/block']).tolist()
             R.append(row)
+    part = {p['page']: p['round'] for p in json.load(open(o.pages))}; R = [r for r in R if o.round in (0, part[r['page']])]
     if not R: raise SystemExit('nothing read yet')
-    json.dump(R, open(f'{o.out}/table.json', 'w'), indent=1); names = [m for m in ('fit', 'snap', 'local', 'restack', 'human') if any(m in r for r in R)]
+    json.dump(R, open(f'{o.out}/table.json', 'w')); names = [m for m in ('fit', 'snap', 'local', 'restack', 'human') if any(m in r for r in R)]; band = lambda r: '_'.join(r['page'].split('_')[:2])
+    print('| band | pages | ' + ' | '.join(f'on its sheet, {m}' for m in names[:-1]) + ' | ' + ' | '.join(f'AUC {m}' for m in names) + ' | ' + ' | '.join(f'legible, {m}' for m in names) + ' |\n|' + '---|' * (3 * len(names) + 1))
+    for b in sorted({band(r) for r in R}): S = [r for r in R if band(r) == b]; print(f'| {b} | {len(S)} | ' + ' | '.join([f'{100 * np.mean([r[m]["on3"] for r in S]):.0f}%' for m in names[:-1]] + [f'{np.mean([r[m]["auc"][0] for r in S]):.3f}' for m in names] + [f'{100 * sum(r[m]["cells"][0][0] for r in S) / sum(r[m]["cells"][0][1] for r in S):.0f}%' for m in names]) + ' |')
     for j, model in enumerate(I['models']):
         print(f'\n## {model}\n\n| pages | n | ' + ' | '.join(names) + ' |\n|---|---|' + '---|' * len(names))
         for who, S in [('all', R)] + [(s, [r for r in R if r['scroll'] == s]) for s in SCROLLS] + [('fit on its sheet for 90% or more', [r for r in R if r['fit']['on3'] >= .9]), ('fit on its sheet for less', [r for r in R if r['fit']['on3'] < .9])]:
@@ -236,7 +239,7 @@ def table(o):
             for who in ('all', *SCROLLS):
                 S = [r for r in R if a in r and b in r and who in ('all', r['scroll'])]
                 if len(S) < 2: continue
-                x = np.array([r[b]['auc'][j] - r[a]['auc'][j] for r in S]); l, u = again(x, np.arange(len(x))); p, q = again(x, np.array([r['group'] for r in S])); print(f'{b} - {a}, {who}: mean {x.mean():+.3f} (pages {l:+.3f} to {u:+.3f}; groups {p:+.3f} to {q:+.3f}), median {np.median(x):+.3f}, worst {x.min():+.3f}, best {x.max():+.3f}; better {int((x > same).sum())}, worse {int((x < -same).sum())}, same {int((np.abs(x) <= same).sum())}')
+                x = np.array([r[b]['auc'][j] - r[a]['auc'][j] for r in S]); l, u = again(x, np.arange(len(x))); p, q = again(x, np.array([r['group'] for r in S])); v, w = again(x, np.array([band(r) for r in S])); print(f'{b} - {a}, {who}: mean {x.mean():+.3f} (pages {l:+.3f} to {u:+.3f}; groups {p:+.3f} to {q:+.3f}; bands {v:+.3f} to {w:+.3f}), median {np.median(x):+.3f}, worst {x.min():+.3f}, best {x.max():+.3f}; better {int((x > same).sum())}, worse {int((x < -same).sum())}, same {int((np.abs(x) <= same).sum())}')
     print('\n| page | cm from the axis | on its sheet: fit, snap, restack | AUC fit | snap | restack | human segment | restack - fit | restack - snap |\n|---|---|---|---|---|---|---|---|---|')
     um = lambda r: SCROLLS[r['scroll']]['um'] * 1e-4
     for r in sorted(R, key=lambda r: (r['scroll'], r['page'])): print(f'| {r["page"]} | {r["radius"] * um(r):.1f} | ' + ', '.join(f'{100 * r[m]["on3"]:.0f}%' for m in ('fit', 'snap', 'restack')) + ' | ' + ' | '.join(f'{r[m]["auc"][0]:.3f}' for m in ('fit', 'snap', 'restack', 'human')) + ''.join(f' | {r["restack"]["auc"][0] - r[m]["auc"][0]:+.3f} ({r["ci_" + m][0]:+.2f} to {r["ci_" + m][1]:+.2f})' for m in ('fit', 'snap')) + ' |')
@@ -250,22 +253,27 @@ def shot(o, page, mesh, ink):
 
 
 def figure(o):
-    """fibres and ink of one page on the meshes, one under the other; default: the page of median gain over the fit"""
+    """top: the page of median gain in the band of --band, fibres and ink on every mesh; under it the ink of the page of median gain among all pages.  Median = the lower of the two middle pages when their number is even"""
     from PIL import Image, ImageDraw, ImageFont
-    R = json.load(open(f'{o.out}/table.json')); gain = lambda r: r['restack']['auc'][0] - r['fit']['auc'][0]; R.sort(key=gain); row = next(r for r in R if r['page'] == o.page) if o.page else R[len(R) // 2]; n = row['page']; f = '_'.join(n.split('_')[:2]); ink = np.load(f'{o.out}/{f}.npz')[f'{n}/ink']; names = dict(fit='spiral fit', snap='point-by-point snap', restack='restack', human='segment traced by people'); S = {m: shot(o, n, m, ink) for m in names if os.path.isfile(f'{o.out}/{n}.{m}.npz')}
-    um = SCROLLS[row['scroll']]['um']; box = {}
-    for m, (_, _, _, seen) in S.items(): a, b = np.flatnonzero(seen.any(1)), np.flatnonzero(seen.any(0)); box[m] = a[0] - 24, a[-1] + 24, b[0] - 24, b[-1] + 24
-    H, W = max(b[1] - b[0] for b in box.values()), max(b[3] - b[2] for b in box.values()); k = min(1., 860 / W); h, w = round(H * k), round(W * k); font = lambda z: ImageFont.load_default(z); top, head, gap = 66, 30, 14; out = Image.new('RGB', (2 * w + 3 * gap, top + len(S) * (h + head) + 78), (255, 255, 255)); D = ImageDraw.Draw(out)
-    D.text((gap, 8), 'papyrus fibres', font=font(26), fill=(0, 0, 0)); D.text((2 * gap + w, 8), 'ink map (white) and the published label (orange line)', font=font(26), fill=(0, 0, 0)); y = top - 24; v0, v1 = np.percentile(S['fit'][0][S['fit'][0] > 0], [1, 99.5])
-    for m, (fib, im, lab, seen) in S.items():
-        a, _, c, _ = box[m]; cut = lambda A: np.pad(A, ((max(0, -a), H + 60), (max(0, -c), W + 60)))[max(a, 0):max(a, 0) + H, max(c, 0):max(c, 0) + W]; F0 = np.clip((cut(fib).astype(float) - v0) / (v1 - v0), 0, 1) * 255; I, L = cut(im), cut(lab); edge = ni.binary_dilation(L, iterations=2) & ~L; F1, I1 = (np.repeat(q[..., None], 3, 2).astype(np.uint8) for q in (F0, I)); I1[edge] = (255, 140, 0)
-        D.text((gap, y), names[m] + (f':  AUC {row[m]["auc"][0]:.2f}'), font=font(22), fill=(0, 0, 0)); y += head
-        for q, at in ((F1, gap), (I1, 2 * gap + w)): out.paste(Image.fromarray(q).resize((w, h), Image.LANCZOS), (at, y))
-        y += h
-    D.rectangle([gap, y + 14, gap + 2000 / um * k, y + 19], fill=(0, 0, 0)); D.text((gap + 2000 / um * k + 8, y + 4), '2 mm', font=font(18), fill=(0, 0, 0)); which = 'chosen by hand' if o.page else f'the page of median gain, number {R.index(row) + 1} of {len(R)} when sorted by gain'; D.text((gap, y + 30), f'{row["scroll"]}, slices {n.split("_")[1]} on, {which} ({gain(row):+.2f}). Argus V3, {um:g} um. Label and scan: Vesuvius Challenge, CC BY-NC 4.0', font=font(17), fill=(60, 60, 60)); out.save(o.png, quality=90); print(n, o.png, out.size)
+    R = json.load(open(f'{o.out}/table.json')); gain = lambda r: r['restack']['auc'][0] - r['fit']['auc'][0]; middle = lambda S: sorted(S, key=gain)[(len(S) - 1) // 2]; band = '_'.join(o.band.split(':')) + '_'; B = [r for r in R if r['page'].startswith(band)]; font = lambda z: ImageFont.load_default(z); names = dict(fit='spiral fit', snap='point-by-point snap', restack='restack', human='traced by people')
+
+    def cuts(row):
+        n = row['page']; ink = np.load(f'{o.out}/{"_".join(n.split("_")[:2])}.npz')[f'{n}/ink']; S = {m: shot(o, n, m, ink) for m in names}; box = {}
+        for m, (_, _, _, seen) in S.items(): a, b = np.flatnonzero(seen.any(1)), np.flatnonzero(seen.any(0)); box[m] = a[0] - 24, a[-1] + 24, b[0] - 24, b[-1] + 24
+        H, W = max(b[1] - b[0] for b in box.values()), max(b[3] - b[2] for b in box.values()); v0, v1 = np.percentile(S['restack'][0][S['restack'][0] > 0], [1, 99.5]); out = {}
+        for m, (fib, im, lab, seen) in S.items():
+            a, _, c, _ = box[m]; cut = lambda A: np.pad(A, ((max(0, -a), H + 60), (max(0, -c), W + 60)))[max(a, 0):max(a, 0) + H, max(c, 0):max(c, 0) + W]; F0, I0 = (np.clip((cut(q).astype(float) - l) / (h - l), 0, 1) * 255 for q, l, h in ((fib, v0, v1), (im, 40, 245))); L = cut(lab); F1, I1 = (np.repeat(q[..., None], 3, 2).astype(np.uint8) for q in (F0, I0)); I1[ni.binary_dilation(L, iterations=2) & ~L] = (255, 140, 0); out[m] = F1, I1
+        return out, H, W
+    one, H, W = cuts(middle(B)); two, H2, W2 = cuts(middle(R)); g, w = 14, 440; k = w / W; h = round(H * k); k2 = min(w / W2, 230 / H2); h2 = round(H2 * k2); um = SCROLLS[o.band.split(':')[0]]['um']; on = 100 * np.mean([q['fit']['on3'] for q in B]); r, q = middle(B), middle(R)
+    img = Image.new('RGB', (4 * w + 5 * g, 116 + 2 * h + g + 146 + h2 + 40), (255, 255, 255)); D = ImageDraw.Draw(img); black, grey = (0, 0, 0), (80, 80, 80); paste = lambda A, x, y, w, h: img.paste(Image.fromarray(A).resize((w, h), Image.LANCZOS), (x, y))
+    D.text((g, 6), 'Where the fit had left its sheet, the repair brings the letters back', font=font(30), fill=black); D.text((g, 46), f'{r["scroll"]}, band at slice {o.band.split(":")[1]}, where the fit holds {on:.0f}% of the labelled papyrus. The page of median gain of the {len(B)} in this band, not the best one. Top: fibres. Bottom: ink map, published label as an orange line.', font=font(17), fill=grey); y = 78
+    for i, m in enumerate(names): x = g + i * (w + g); D.text((x, y), f'{names[m]}:  AUC {r[m]["auc"][0]:.2f}', font=font(23), fill=black); paste(one[m][0], x, y + 32, w, h); paste(one[m][1], x, y + 32 + h + g, w, h)
+    y += 32 + 2 * h + g + 8; D.rectangle([g, y + 8, g + 2000 / um * k, y + 13], fill=black); D.text((g + 2000 / um * k + 8, y - 1), '2 mm', font=font(17), fill=grey); y += 30; D.text((g, y), 'Where the fit was right, nothing changes', font=font(30), fill=black); D.text((g, y + 40), f'The page of median gain of all {len(R)} pages, ink map and label.', font=font(17), fill=grey); y += 68
+    for i, m in enumerate(names): x = g + i * (w + g); D.text((x, y), f'AUC {q[m]["auc"][0]:.2f}', font=font(20), fill=black); paste(two[m][1], x, y + 28, round(W2 * k2), h2)
+    D.text((g, y + h2 + 34), 'Ink: Argus V3, which was trained on this scroll: compare the meshes, not the level. Scan and labels: Vesuvius Challenge, CC BY-NC 4.0', font=font(16), fill=grey); img.save(o.png, quality=88); print(r['page'], q['page'], o.png, img.size)
 
 
 if __name__ == '__main__':
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); a.add_argument('what', choices=('pages', 'read', 'table', 'figure')); a.add_argument('mesh', nargs='*', help='NAME=FOLDER; for `pages` SCROLL=FOLDER, the fits whose axis has to be found'); a.add_argument('--data', default='data/reading', help='labels, segment meshes and <scroll>_umbilicus.json'); a.add_argument('--out', default='out/reading'); a.add_argument('--band', help='SCROLL:Z0'); a.add_argument('--pages', default=f'{HERE}/reading_pages.json'); a.add_argument('--models', nargs='+', default=MODELS)
-    a.add_argument('--shift', type=int, default=0, help='read: turns further out than the turn of the page, for a check; use another --out'); a.add_argument('--second', nargs='*', default=('PHercParis4:7680', 'PHercParis4:10368'), help='pages: bands of the second round, see INK.md'); a.add_argument('--page', help='figure: this page instead of the median one'); a.add_argument('--png', default='reading.jpg')
+    a.add_argument('--shift', type=int, default=0, help='read: turns further out than the turn of the page, for a check; use another --out'); a.add_argument('--round', type=int, default=0, choices=(0, 1, 2), help='table: pages of this round only; 0 = all'); a.add_argument('--second', nargs='*', default=('PHercParis4:7680', 'PHercParis4:10368'), help='pages: bands of the second round, see INK.md'); a.add_argument('--png', default='reading.jpg')
     o = a.parse_args(); dict(pages=pages, read=read, table=table, figure=figure)[o.what](o)
