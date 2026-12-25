@@ -56,12 +56,12 @@ Sheets are `tifxyz` folders and scans are OME-Zarr, the formats of VC3D and of t
 | | on real data | against | where it does not win |
 |---|---|---|---|
 | `sheets/` | nine blocks of 1 cm from seven scrolls, drawn by lot, rules frozen first: covers **68 %** of the published reference, in 63 s of processor time per block | official track graph 45 % in 471 s, GrowPatch 13 % in 513 s | purity is a draw with the track graph (97.4 % against 96.8 %), and it fails on PHerc0841. In two unseen slabs across a scroll purity is about 91 % |
-| `restack/` | PHerc0814 from end to end: **46.3 %** of the reference points on their own turn, 20.6 % in the fit | point-by-point snap: 33.9 % | some points that were right end up wrong: 6 % to 15 % on a good fit, more on poor ones. On hand-traced fibres its lead over the snap is not significant |
+| `restack/` | 59 pages of three scrolls, ink against published labels: mean AUC **0.958**, 0.918 on the fit. The whole published fit of PHerc0814 (1,167 cm², a quarter of the height of the scroll): **46.3 %** of the reference points on their own turn, 20.6 % in the fit | our own point-by-point snap: 0.922 and 33.9 % | most pages do not change (23 better, 2 worse, 34 the same), and one band of PHercParis4 gives most of the gain. Some points that were right end up wrong: 6 % to 15 % on a good fit, more on poor ones. On hand-traced fibres its lead over the snap is not significant |
 | `ink/` | six pages of two scrolls that the model had not seen: mean AUC **0.84** against published labels; 12 to 16 processor seconds per cm² on a server processor, about four times that on a laptop | the same page in ONNX Runtime with INT8: same AUC, 4 to 16 times the processor time | the model is not ours. It sometimes calls a whole area ink; the tool only marks that |
 
 Each folder has its own README with every table, the bad cases, the pictures and the commands that make them again.
 
-What we have **not** done: run a whole large scroll through the line (the largest whole scroll so far is PHercMAN5, 403 cm²), show that a restacked mesh reads better, or fit a spiral to the output of `sheets/`.
+What we have **not** done: take a whole large scroll from the scan to the letters (the largest scroll cut into sheets from end to end is PHercMAN5, 403 cm²), or fit a spiral to the output of `sheets/`.
 
 ## Credits
 
