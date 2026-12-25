@@ -18,7 +18,7 @@ from volume import TILE, Papyrus, Prediction
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Values set on the tuning blocks of bench/PROTOCOL.md. See README.md, "How it works".
 BLOCK = dict(radius=10, cap=100, small=12, support=2, thick=1.7, parallel=0.75, offset=3.0, reach=44.0)
-SOLVE = dict(spin=0, same=1.0, stack=0.25, mu=1.0, rho=0.6, rounds=200, soft=1.3, power=4.0, conf=0.6, touch=4.0, threads=1, runs=6, sigma=0.5, wave=256, next=0.1, face=1.0, tol=0.01, noise=0.04)
+SOLVE = dict(spin=0, same=1.0, stack=0.25, mu=1.0, rho=0.6, rounds=200, soft=1.3, power=4.0, conf=0.6, touch=4.0, threads=1, runs=6, sigma=0.5, wave=256, next=0.1, face=1.0, tol=0.01, noise=0.04, doubt=2)
 FLAT = dict(step=10.0, fill=14.0, spread=2.5, cg=400, rounds=4)
 STACK = np.dtype([('a', '<u4'), ('b', '<u4'), ('up', '<f4'), ('down', '<f4')])
 
@@ -191,7 +191,7 @@ def main(argv=None):
     um = a.um or um; up = 2 ** (lv or 0) if a.coords == 'volume' else 1
     if not um: p.error('voxel size unknown: give --um')
     where = dict(volume=name, volume_level=lv, prediction=a.prediction, prediction_voxel_um=round(um, 6), voxels_of='the prediction, volume unknown' if lv is None else f'{name}, level {0 if up != 1 or not lv else lv}')      # not "coordinates": VC3D has a field of that name, an object, and refuses the sheet when it finds a text there
-    work = f'{a.out}/work'; os.makedirs(work, exist_ok=True); axis = read_axis(a.umbilicus, a.umbilicus_scale) if a.umbilicus else np.zeros((0, 3)); nt = 9; b1 = dict(prediction=a.prediction, level=a.level, threshold=a.threshold, ct=ct, box=box, block=BLOCK); join = ('conf', 'touch', 'face'); b2 = dict(solve={k: v for k, v in SOLVE.items() if k != 'threads' and k not in join}, axis=axis.tolist()); bj = {k: SOLVE[k] for k in join}; b3 = dict(flat=FLAT, min_area=a.min_area, um=um, up=up, meta=2); f = f'{work}/run.json'
+    work = f'{a.out}/work'; os.makedirs(work, exist_ok=True); axis = read_axis(a.umbilicus, a.umbilicus_scale) if a.umbilicus else np.zeros((0, 3)); nt = 9; b1 = dict(prediction=a.prediction, level=a.level, threshold=a.threshold, ct=ct, box=box, block=BLOCK); join = ('conf', 'touch', 'face', 'doubt'); b2 = dict(solve={k: v for k, v in SOLVE.items() if k != 'threads' and k not in join}, axis=axis.tolist()); bj = {k: SOLVE[k] for k in join}; b3 = dict(flat=FLAT, min_area=a.min_area, um=um, up=up, meta=2); f = f'{work}/run.json'
     old = load(f) if os.path.isfile(f) else None
     if old and old['input'] != json.loads(json.dumps(b1)): p.error(f'{work} belongs to a run with other input or block parameters; use another OUT or delete it')
     if old and old['solve'] != json.loads(json.dumps(b2)): subprocess.run(['rm', '-rf', f'{work}/solve', f'{work}/export'], check=True)

@@ -8,8 +8,9 @@
 // To fit a whole scroll in memory the solve walks up the scroll, one layer of blocks at a time: each step solves a layer
 // together with the one above it, with everything below already decided and held as one rigid piece, and keeps the lower layer.
 //
-// The answer is then checked by solving again with disturbed evidence. A contact that does not hold in every rerun hinges on
-// a few votes, and the sheet is cut there. Nothing depends on the number of threads.
+// The answer is then checked by solving again with disturbed evidence. A contact that fails in `doubt` reruns or more hinges on
+// a few votes, and the sheet is cut there. One rerun alone is no reason: when the way around the scroll does not add up, every
+// rerun has to put the break somewhere, and cutting at each of these places cut good papyrus. Nothing depends on the number of threads.
 #include "graph.h"
 #include "mincut.h"
 #include <array>
@@ -251,7 +252,7 @@ static void settle(u32 n, const vector<Rel>& rel, vector<i32>& W, int rounds, bo
     if (fine) descend(n, rel, W, rounds, tol);
 }
 
-struct Param { int spin; float same, stack, mu, rho; int rounds; float soft, power, conf, touch; int threads, runs; float sigma; int wave; float next, face, tol, noise; };
+struct Param { int spin; float same, stack, mu, rho; int rounds; float soft, power, conf, touch; int threads, runs; float sigma; int wave; float next, face, tol, noise; int doubt; };
 
 static float trust(float gap, float pitch, const Param& P) { float r = gap / (pitch * P.soft); return r <= 1 ? 1 : powf(r, -P.power); }   // a gap much wider than usual may hide a sheet that the prediction missed
 
@@ -374,8 +375,8 @@ struct Scroll {
         });
     }
     bool together(u32 a, u32 b) const {
-        const int R = P.runs; if (!R) return true; const u32 p = group(a), q = group(b); if (p == q) return !memcmp(&mark[(size_t)a * R], &mark[(size_t)b * R], R);
-        const i8* m = &mark[(size_t)(p > q ? a : b) * R]; for (int k = 0; k < R; k++) if (m[k]) return false; return true;   // the lower one was held
+        const int R = P.runs; const u32 p = group(a), q = group(b); const i8 *x = &mark[(size_t)a * R], *y = &mark[(size_t)b * R]; int c = 0;
+        for (int k = 0; k < R; k++) c += p == q ? x[k] != y[k] : (p > q ? x : y)[k] != 0; return c < P.doubt;   // in another group the lower one was held
     }
     // One file per finished step, so that a killed run goes on from there
     void solve(const string& state) {
@@ -431,10 +432,10 @@ extern "C" int sheets_link(const char* blocks, u32 b, const char* out, char* err
     try { BlockSet S; S.open(lines(blocks)); link_block(S, b, out); return 0; } catch (const exception& e) { snprintf(err, nerr, "%s", e.what()); return 1; }
 }
 
-// p: handedness (0 = find out), same, stack, mu, rho, rounds, soft, power, conf, touch, threads, runs, sigma, wave, next, face, tol, noise. dump: optional file with the solution of every atom
+// p: handedness (0 = find out), same, stack, mu, rho, rounds, soft, power, conf, touch, threads, runs, sigma, wave, next, face, tol, noise, doubt. dump: optional file with the solution of every atom
 extern "C" int sheets_solve(const char* blocks, const char* links, const double* p, int naxis, const double* ax, const char* out, const char* dump, double* info, char* err, int nerr) {
     try {
-        Scroll X; X.S.open(lines(blocks)); X.link = lines(links); X.P = {(int)p[0], (float)p[1], (float)p[2], (float)p[3], (float)p[4], (int)p[5], (float)p[6], (float)p[7], (float)p[8], (float)p[9], (int)p[10], (int)p[11], (float)p[12], (int)p[13], (float)p[14], (float)p[15], (float)p[16], (float)p[17]}; if (X.link.size() != X.S.file.size()) throw runtime_error("block and link lists differ");
+        Scroll X; X.S.open(lines(blocks)); X.link = lines(links); X.P = {(int)p[0], (float)p[1], (float)p[2], (float)p[3], (float)p[4], (int)p[5], (float)p[6], (float)p[7], (float)p[8], (float)p[9], (int)p[10], (int)p[11], (float)p[12], (int)p[13], (float)p[14], (float)p[15], (float)p[16], (float)p[17], (int)p[18]}; if (X.link.size() != X.S.file.size()) throw runtime_error("block and link lists differ");
         for (int i = 0; i < naxis; i++) { X.axis.z.push_back(ax[3 * i]); X.axis.y.push_back(ax[3 * i + 1]); X.axis.x.push_back(ax[3 * i + 2]); } X.find_layers(); X.read_atoms(naxis == 0); X.crumbs(5, 400); give_back(); X.solve(out); give_back(); X.sheets(out, info);
         info[0] = X.n; info[1] = X.P.spin; info[2] = X.kept / max(1., X.kept + X.lost); info[3] = X.S.pitch; info[4] = X.outside;
         if (dump && *dump) { File o(dump, "wb"); u32 n = X.n, na = X.axis.z.size(); i32 sp = X.P.spin; o.write(&n, 1); o.write(&na, 1); o.write(&sp, 1); o.vec(X.axis.z); o.vec(X.axis.y); o.vec(X.axis.x); o.vec(X.S.base); o.vec(X.sig); o.vec(X.th); o.vec(X.W); o.vec(X.conf); o.vec(X.node); o.close(); } return 0;
