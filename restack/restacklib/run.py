@@ -125,11 +125,14 @@ def main(a):
 def write_all(frame, B, files, a):
     """stitch the bands of every grid back into its own layout, a few rows at a time, and list what changed turn"""
     parts, ramp, rows, tally = {}, [], [], np.zeros((4, 2)); m = min(EDGE, a.overlap // 4)
+    who = lambda w, d: (w, '' if w is None else os.path.basename(d))          # a grid is the turn and the name of its folder, as in Frame.digest: the path of a kept band is where the fit was then, and the fit may have moved since
     for i, (p, q, fresh) in enumerate(B):                   # weight of this band over z: 1 inside, sliding over the slices it shares with its neighbours
         up = None if fresh else (p + m, p + a.overlap - m); down = (q - a.overlap + m, q - m) if i + 1 < len(B) and not B[i + 1][2] else None; ramp.append((p, q, up, down))
-        for j, g in enumerate(json.loads(str(np.load(files[i])['info']))['parts']): parts.setdefault(g['folder'], []).append(dict(g, file=files[i], j=j, band=i))
+        for j, g in enumerate(json.loads(str(np.load(files[i])['info']))['parts']): parts.setdefault(who(g['w'], g['folder']), []).append(dict(g, file=files[i], j=j, band=i))
+    lost = set(parts) - {who(q['w'], d) for d, q in frame.grids.items()}
+    if lost: raise SystemExit(f'restack: the finished bands in --work hold {len(lost)} of {len(parts)} turns that are not in this fit ({", ".join(sorted({d or "one grid" for _, d in lost})[:4])}); nothing was written.  Use an empty --work folder.')
     seams = [r[2] for r in ramp if r[2]]; os.makedirs(a.out, exist_ok=True)
-    for d in frame.grids: rows += write(frame, d, parts.get(d, []), ramp, seams, a, tally)
+    for d in frame.grids: rows += write(frame, d, parts.get(who(frame.grids[d]['w'], d), []), ramp, seams, a, tally)
     rows.sort(key=lambda r: -r['area_cm2'])
     with open(f'{a.out}/changes.csv', 'w', newline='') as f: w = csv.DictWriter(f, ['folder', 'turn', 'moved_by', 'area_cm2', 'stability', 'row0', 'row1', 'col0', 'col1', 'x', 'y', 'z']); w.writeheader(); w.writerows(rows)
     share = lambda k: round(float(tally[k, 0] / tally[k, 1]), 4) if tally[k, 1] else None; r = dict(regions_renumbered=len(rows), area_renumbered_cm2=round(sum(r['area_cm2'] for r in rows), 2), seams=len(seams), seam_nodes_on_two_sheets=share(0), jumps=dict(note=f'share of mesh edges between rows more than {TEAR:g} voxels longer than usual', at_seams=share(1), elsewhere=share(2), input_fit=share(3)))

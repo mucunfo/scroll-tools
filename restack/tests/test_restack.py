@@ -97,6 +97,23 @@ class Use(unittest.TestCase):
         code, e = self.cli('bad', 'e', '--work', self.d + '/wk'); self.assertIn('finished before', e)
         for p, q in zip(self.mesh('b'), self.mesh('e')): self.assertTrue((p == q).all())
 
+    def test_the_same_fit_by_another_path(self):
+        """finished bands are found again, and used, when the fit has moved; one grid per turn, then one single grid"""
+        import shutil
+        bad = lambda p, z: np.interp(p % 1, [0, .25, .35, .65, .75, 1], [0, 0, 1, 1, 0, 0]); write_one_grid(self.d + '/here/one', 160, bad); shutil.copytree(self.d + '/bad', self.d + '/here/bad'); shutil.copytree(self.d + '/here', self.d + '/there')
+        for f, *x in (('bad',), ('one', '--umbilicus', self.d + '/here/one/axis.json')):
+            x += ['--work', f'{self.d}/wp_{f}']; self.assertEqual(self.cli('here/' + f, 'p1_' + f, *x)[0], 0); code, e = self.cli('there/' + f, 'p2_' + f, *x); self.assertEqual(code, 0); self.assertIn('finished before', e); n = ['/w%03d' % w for w in range(TURNS)] if f == 'bad' else ['']
+            for w in n:
+                p, q = (io.read_tifxyz(f'{self.d}/{o}_{f}{w}')[0] for o in ('p1', 'p2')); self.assertTrue((p == q).all(), f + w)
+            self.assertTrue(list(csv.DictReader(open(f'{self.d}/p2_{f}/changes.csv'))))
+
+    def test_bands_of_another_fit_are_refused(self):
+        """a finished band whose turns are not in the fit stops the run instead of leaving the fit as it was"""
+        import glob, json
+        x = '--work', self.d + '/wr'; self.assertEqual(self.cli('bad', 'r1', *x)[0], 0); f, = glob.glob(self.d + '/wr/*/band_*.npz'); d = dict(np.load(f)); i = json.loads(str(d['info']))
+        for g in i['parts']: g['folder'] += '_old'
+        np.savez(f, **dict(d, info=json.dumps(i))); code, e = self.cli('bad', 'r2', *x); self.assertNotEqual(code, 0); self.assertIn('--work', e); self.assertFalse(os.path.exists(self.d + '/r2/changes.csv'))
+
     def test_axis_outside_the_first_turn(self):
         import json
         write_one_grid(self.d + '/one', 160, lambda p, z: 0 * p); json.dump(dict(control_points=[dict(x=4 * C0, y=4 * C0, z=4 * z) for z in (0, 160)]), open(self.d + '/ax4.json', 'w')); code, e = self.cli('one', 'o4', '--umbilicus', self.d + '/ax4.json'); self.assertNotEqual(code, 0); self.assertIn('innermost', e)
