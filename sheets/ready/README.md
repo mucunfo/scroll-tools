@@ -33,7 +33,7 @@ vc_render_tifxyz -v $URL/PHerc0139/volumes/20250728140407-9.362um-1.2m-113keV-ma
 
 ## Make them again
 
-The commands are in [SLABS.md](../bench/SLABS.md#the-runs); then `python ../bench/pack.py RUN FOLDER`.
+The commands are in [SLABS.md](../bench/SLABS.md#the-runs); then `python ../bench/pack.py RUN FOLDER`. With the code of 25 December the sheets of PHerc0139 and PHerc0343P came out the same to the byte, in 36 and 31 minutes on 2 threads of a busy machine. PHercMAN5 was not cut again.
 
 ## Licence: CC BY-NC 4.0, not for commercial use
 
