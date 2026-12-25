@@ -100,7 +100,7 @@ extern "C" void* sheets_open(const char* list, const char* solved, char* err, in
 }
 extern "C" void sheets_close(void* s) { delete (Session*)s; }
 
-// par: step, fill, max spread along the normal, cg iterations, rounds, smallest area (voxel^2), box z0 y0 x0 z1 y1 x1 (nothing is written outside), voxel in um
+// par: step, fill, max spread along the normal, cg iterations, rounds, smallest area (voxel^2), box z0 y0 x0 z1 y1 x1 (nothing is written outside), voxel in um, voxels of the volume per voxel
 // info: area in voxel^2, rows, cols, stretch median, stretch 95 %, bbox zyx min/max (6), mean confidence, surfels
 extern "C" int sheets_export(void* session, u32 id, const double* par, const char* dir, const char* uuid, double* info, char* err, int nerr) {
     try {
@@ -117,17 +117,18 @@ extern "C" int sheets_export(void* session, u32 id, const double* par, const cha
         F.neighbours(18, 72); F.frames(S.axis); F.solve(par[3], par[4]); u32 n = F.s.size();
         if (!F.keep.empty()) { u32 m = 0; for (u32 i = 0; i < n; i++) if (F.keep[i]) { F.s[m] = F.s[i]; F.U[m] = F.U[i]; F.V[m] = F.V[i]; F.u[m] = F.u[i]; F.v[m] = F.v[i]; m++; } n = m; F.s.resize(n); }
         float ul = 1e9, uh = -1e9, vl = 1e9, vh = -1e9; for (u32 i = 0; i < n; i++) { ul = min(ul, F.u[i]); uh = max(uh, F.u[i]); vl = min(vl, F.v[i]); vh = max(vh, F.v[i]); }
-        const int w = (uh - ul) / step + 2, h = (vh - vl) / step + 2; if ((size_t)w * h > 400000000u) throw runtime_error("sheet does not lie flat"); size_t N = (size_t)w * h; vector<float> W(N, 0), X(N, 0), Y(N, 0), Zz(N, 0), near(N, 1e9), hh(N, 0), cf(N, 0), nn[3]; for (auto& a : nn) a.assign(N, 0);
+        const int w = (uh - ul) / step + 2, h = (vh - vl) / step + 2; if ((size_t)w * h > 400000000u) throw runtime_error("sheet does not lie flat"); size_t N = (size_t)w * h; vector<float> W(N, 0), X(N, 0), Y(N, 0), Zz(N, 0), near(N, 1e9), hh(N, 0), slip(N, 0), cf(N, 0);
         const float rad = max(fill, 1.6f * step), sg = 0.6f * max(step, 9.f);
         for (int pass = 0; pass < 2; pass++) for (u32 i = 0; i < n; i++) {
             float a = (F.u[i] - ul) / step, b = (F.v[i] - vl) / step; auto& s = F.s[i]; int x0 = max(0, (int)ceilf(a - rad / step)), x1 = min(w - 1, (int)floorf(a + rad / step)), r0 = max(0, (int)ceilf(b - rad / step)), r1 = min(h - 1, (int)floorf(b + rad / step));
             for (int r = r0; r <= r1; r++) for (int c = x0; c <= x1; c++) {
                 float du = (c - a) * step, dv = (r - b) * step, d2 = du * du + dv * dv; if (d2 > rad * rad) continue; size_t g = (size_t)r * w + c; float k = expf(-d2 / (2 * sg * sg)) + 1e-6f, p[3]; for (int j = 0; j < 3; j++) p[j] = s.p[j] + du * F.U[i][j] + dv * F.V[i][j];
                 if (!pass) { W[g] += k; Zz[g] += k * p[0]; Y[g] += k * p[1]; X[g] += k * p[2]; near[g] = min(near[g], d2); cf[g] += k * s.conf; }
-                else { float e[3] = {p[0] - Zz[g] / W[g], p[1] - Y[g] / W[g], p[2] - X[g] / W[g]}; hh[g] += k * dot(e, e); }
+                else { float e[3] = {p[0] - Zz[g] / W[g], p[1] - Y[g] / W[g], p[2] - X[g] / W[g]}, h = dot(e, s.n); hh[g] += k * h * h; slip[g] += k * dot(e, e); }
             }
         }
-        vector<u8> ok(N, 0); for (size_t g = 0; g < N; g++) { ok[g] = W[g] > 0 && near[g] <= fill * fill && hh[g] / W[g] <= spread * spread; if (ok[g]) { X[g] /= W[g]; Y[g] /= W[g]; Zz[g] /= W[g]; cf[g] /= W[g]; if (Zz[g] < par[6] || Y[g] < par[7] || X[g] < par[8] || Zz[g] > par[9] - 1 || Y[g] > par[10] - 1 || X[g] > par[11] - 1) ok[g] = 0; } }
+        vector<u8> ok(N, 0); for (size_t g = 0; g < N; g++) { ok[g] = W[g] > 0 && near[g] <= fill * fill && hh[g] / W[g] <= spread * spread && slip[g] / W[g] <= fill * fill;   // off the sheet: two layers in one place. Along the sheet: the flattening slipped, and the mean still lies on the papyrus
+            if (ok[g]) { X[g] /= W[g]; Y[g] /= W[g]; Zz[g] /= W[g]; cf[g] /= W[g]; if (Zz[g] < par[6] || Y[g] < par[7] || X[g] < par[8] || Zz[g] > par[9] - 1 || Y[g] > par[10] - 1 || X[g] > par[11] - 1) ok[g] = 0; } }
         auto len = [&](size_t a, size_t b) { float x = X[a] - X[b], y = Y[a] - Y[b], z = Zz[a] - Zz[b]; return sqrtf(x * x + y * y + z * z); };
         for (int k = 0; k < 2; k++) { vector<size_t> bad; for (int r = 0; r < h; r++) for (int c = 0; c < w; c++) { size_t g = (size_t)r * w + c; if (!ok[g]) continue; int m = 0, t = 0; for (auto d : {1, -1, w, -w}) { if ((d == 1 && c == w - 1) || (d == -1 && !c) || (d == w && r == h - 1) || (d == -w && !r) || !ok[g + d]) continue; t++; if (len(g, g + d) > 2 * step || len(g, g + d) < 0.35f * step) m++; } if (!t || m * 2 >= t + (t < 2)) bad.push_back(g); } for (size_t g : bad) ok[g] = 0; if (bad.empty()) break; }
         // area by quads, small islands dropped

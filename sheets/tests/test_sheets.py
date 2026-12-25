@@ -148,6 +148,13 @@ class Spiral(unittest.TestCase):
         for s in pathlib.Path(self.d, 'ct_ghost/sheets').iterdir(): y, x = (read_tiff(s / f'{k}.tif') for k in 'yx'); ok = x > 0; far = max(far, np.hypot(y[ok] - CENTRE[0], x[ok] - CENTRE[1]).max())
         self.assertLess(far, 370); tif = lambda o: {k: v for k, v in digest(f'{self.d}/{o}').items() if k.endswith('.tif')}; self.assertEqual(tif('ct_clean'), tif('ct_ghost')); self.assertEqual(tif('one'), tif('ct_clean'))
 
+    def test_bulge_is_written_whole(self):
+        """one sheet with a bulge, which no plane can take without slipping: where the flattening slips along the sheet the papyrus must still be written"""
+        z, x = np.mgrid[:256, :320].astype(float); top = 100 + 100 * np.exp(-((z - 128) ** 2 + (x - 160) ** 2) / 5000); a, b = np.gradient(top); V = np.uint8(255 * (np.abs(np.arange(256)[:, None] - top[:, None]) < 2.6 * np.sqrt(1 + a ** 2 + b ** 2)[:, None]))
+        V[:16] = V[-16:] = 0; V[..., :16] = V[..., -16:] = 0; true = np.sqrt(1 + a ** 2 + b ** 2)[16:-16, 16:-16].sum() * 9.362e-4 ** 2; write_zarr(self.d + '/bulge.zarr', V); pathlib.Path(self.d, 'axis.txt').write_text('0 -2000 160\n256 -2000 160\n')
+        c = self.command('bulge', 2) + ['--umbilicus', self.d + '/axis.txt']; c[2] = self.d + '/bulge.zarr'; subprocess.run(c, check=True, stdout=subprocess.DEVNULL)
+        s = json.loads(pathlib.Path(self.d, 'bulge/index.json').read_text())['sheets']; self.assertEqual(len(s), 1); self.assertGreater(s[0]['area_cm2'], .95 * true)
+
     def test_threads(self): self.run_cli('four', 4); self.assertEqual(digest(self.d + '/one'), digest(self.d + '/four'))
 
     def test_killed_and_resumed(self):
