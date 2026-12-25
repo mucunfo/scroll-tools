@@ -1,5 +1,7 @@
 # Does the repaired mesh read better?
 
+*In this file "snap" is our own nearest-sheet baseline (`rivals.py`), not the official `snap_to_paper`, and a "turn" is a winding. The text of the protocol is kept as it was committed.*
+
 Protocol, written and committed on 25 December 2026, **before any ink map was made on any of these meshes**. Results are added below it; the protocol itself is not edited afterwards. Anything that had to change is listed at the end, with the reason.
 
 ## Question

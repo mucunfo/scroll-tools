@@ -1,1 +1,1 @@
-{"uuid": "PHerc0814_b1_w016", "winding": 16, "scale": [0.08333333333333333, 0.08333333333333333], "format": "tifxyz", "type": "seg", "bbox": [[1998.5, 2186.0, 1679.5], [3714.5, 3874.0, 4599.625]]}
+{"uuid": "PHerc0814_b1_w016", "winding": 16, "scale": [0.08333333333333333, 0.08333333333333333], "format": "tifxyz", "type": "seg", "bbox": [[1998.5, 2186.0, 1679.5], [3714.5, 3874.0, 4599.625]], "area_cm2": 6.303, "volume": "20250804134230-9.362um-1.2m-113keV-masked", "volume_level": 0, "coordinates": "20250804134230-9.362um-1.2m-113keV-masked, voxels of level 0"}
