@@ -61,7 +61,7 @@ Protocol, every page with its interval, and the command that repeats a band: [be
 *PHercParis4 in the window of median gain, not the best one. Top: one colour per turn. Bottom: the turn that moved most, flattened. The dark
 patches and broken fibres of the fit are places where it leaves its sheet; the point-by-point snap adds jumps between sheets.*
 
-The ruler is hard: a point of the reference counts only if the mesh passes within 3 voxels (29 µm) of it **on the one turn its whole piece
+The ruler is hard: a point of the reference counts only if the mesh passes within 3 voxels (28 to 29 µm) of it **on the one turn its whole piece
 follows**; every point stays in the denominator. *Chance* is the same score after pushing each piece 0 to 40 voxels away. *Gain* is against the fit, with
 the 95% interval when whole reference pieces are drawn again.
 
@@ -139,7 +139,7 @@ Against every published segment, 1,305,620 points, scored in windows of 256 slic
 | on its own turn | 20.6% | 33.9% | 42.3% | **46.3%** |
 | right before, still right | | 91% | 80% | 74% |
 
-restack is ahead of the fit in 16 of the 17 bands and of the snap in 15. The two lowest and the three highest windows stay poor (1% to 27%): there the prediction itself covers little of the reference. The reference is the automatic one described above, and
+restack is ahead of the fit in 16 of the 17 windows and of the snap in 15; in the lowest one, slices 896 to 1152, it is worse than the fit (0.8% against 2.7%). The two lowest and the three highest windows stay poor (1% to 27%): there the prediction itself covers little of the reference. The reference is the automatic one described above, and
 we chose how bands hand over to each other by looking at this same scroll, so take the last column as a tuned result, not as a blind one. The rows of the first table are solved without any hand-over.
 
 The hand-over matters. Alone, neighbouring bands agree on 54% of the papyrus they share, and the mesh would tear. Our first version carried the numbers of each band firmly into the next one: that agreed, but mistakes climbed with the numbers, and the same scroll scored 41.7%

@@ -134,7 +134,7 @@ In the white box of the second slice the prediction itself is broken: it draws p
 ```
 out/sheets/s00000/{x,y,z}.tif, meta.json   tifxyz, grid step 10 voxels of the prediction
 out/sheets/s00000/confidence.tif           0 to 1 per grid point: share of the evidence around it that agrees with the answer
-out/index.csv, out/index.json              one row per sheet, largest first
+out/index.csv, out/index.json              one row per sheet, roughly largest first
 ```
 
 `index.json` has for every sheet its area in cm², mean confidence, winding number, box, stretch of the flattening, and the sheets
@@ -222,4 +222,7 @@ python figures.py opened out/0139 CT_ZARR s00000 opened.jpg
 changes turn, that 1 and 4 threads give the same bytes, that a run killed twice ends with the same bytes and the summed cost, that a box without the core is noticed, and that a prediction of level 2 gives coordinates of level 0. On the PHerc0139 tuning block, 1, 2 and 4 threads
 gave the same bytes.
 
-MIT licence.
+## Licence
+
+The program is MIT. **The sheets and the pictures are not:** the scans and the surface predictions are Vesuvius Challenge open data, [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), not for commercial use, and what sheets makes from them stays under those terms.
+If you pass sheets on, name the Vesuvius Challenge, say that this program made them from its prediction, and keep the licence.
