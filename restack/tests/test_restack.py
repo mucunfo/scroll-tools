@@ -112,5 +112,13 @@ class Use(unittest.TestCase):
         import shutil
         d = self.d + '/gap'; shutil.copytree(self.d + '/fit', d); P, m = io.read_tifxyz(d + '/w000'); P[6:18] = -1; io.write_tifxyz(d + '/w000', P, m); self.assertEqual(self.cli('gap', 'o6')[0], 0)
 
+    def test_opens_in_vc3d(self):
+        """VC3D refuses the whole surface when one tif next to x, y, z has a type or a size it does not store (surfaceChannel in vc_object_store)"""
+        import json, tifffile
+        self.assertEqual(self.cli('bad', 'vc3d')[0], 0); ready = os.path.join(HERE, 'ready', 'PHerc0814')
+        for d in [f'{self.d}/vc3d/w{w:03d}' for w in range(TURNS)] + sorted(os.path.join(ready, n) for n in os.listdir(ready) if os.path.isdir(os.path.join(ready, n))):
+            m = json.load(open(d + '/meta.json')); self.assertEqual((m['format'], len(m['scale']), len(m['bbox'])), ('tifxyz', 2, 2)); a = {n[:-4]: tifffile.imread(f'{d}/{n}') for n in os.listdir(d) if n.endswith('.tif')}; self.assertLessEqual({'x', 'y', 'z', 'turn_shift'}, set(a))
+            for n, v in a.items(): self.assertIn(v.dtype.str, ('<f4',) if n in 'xyz' else ('|u1', '<u2', '<u8', '<i4', '<i8', '<f4', '<f8'), f'{d}/{n}.tif'); self.assertEqual(v.shape, a['x'].shape)
+
 
 if __name__ == '__main__': unittest.main()
