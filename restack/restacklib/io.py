@@ -1,5 +1,5 @@
 """tifxyz in and out, and a small zarr reader (v2, and v3 as in `...vcd3d.zarr`) (local folder, https:// or s3://, anonymous). numpy, numcodecs, tifffile only."""
-import concurrent.futures as cf, csv, functools, glob, http.client, json, os, re, struct, sys, time, urllib.error, urllib.request, zlib
+import concurrent.futures as cf, csv, functools, glob, hashlib, http.client, json, os, re, struct, sys, time, urllib.error, urllib.request, zlib
 import numpy as np, tifffile
 
 
@@ -52,6 +52,18 @@ class Zarr:
         self.v3 = v = zarr3().Array(m, lambda name, *part: _get(f'{path}/{name}', part=part))
         if v.fill: raise ValueError('volumes with a fill value other than 0 are not supported')
         self.path, self.shape, self.chunks, self.dtype, self.threads = path, v.shape, v.chunks, v.dtype, threads
+
+    def files(self):
+        """digest of the names, sizes and dates of the files of a local array; None for an address"""
+        if self.path.startswith('http'): return None
+        h = hashlib.sha1()
+        for d, sub, names in os.walk(self.path, followlinks=True):
+            sub.sort()
+            for n in sorted(names):
+                try: s = os.stat(f'{d}/{n}')
+                except FileNotFoundError: continue
+                h.update(f'{os.path.relpath(d, self.path)}/{n} {s.st_size} {s.st_mtime_ns}\n'.encode())
+        return h.hexdigest()
 
     def _chunk(self, i):
         if self.v3: return self.v3.chunk(i)
@@ -122,7 +134,7 @@ def write_tifxyz(path, P, meta, extra=None):
 
 
 def write_meta(path, meta, box):
-    m = {k: v for k, v in meta.items() if k in ('uuid', 'name', 'winding', 'source', 'scale')}; m.update(format='tifxyz', type='seg', bbox=[[b[0] for b in box], [b[1] for b in box]]); m.setdefault('uuid', os.path.basename(path)); json.dump(m, open(f'{path}/meta.json', 'w'), indent=1)
+    m = {k: v for k, v in meta.items() if k in ('uuid', 'name', 'winding', 'source', 'scale')}; m.update(format='tifxyz', type='seg', bbox=[[b[0] for b in box], [b[1] for b in box]]); m.setdefault('uuid', os.path.basename(os.path.abspath(path))); json.dump(m, open(f'{path}/meta.json', 'w'), indent=1)
 
 
 def fit_folders(path):

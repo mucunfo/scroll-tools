@@ -20,9 +20,17 @@ def bands(z0, z1, h, ov, skip):
     return out
 
 
+def place(frame, d):
+    """folder of a repaired grid inside --out"""
+    return '.' if frame.wide else os.path.basename(d)
+
+
 def plan(frame, vol, z0, z1, a):
     """the bands of a run, checked before anything is computed"""
-    if os.path.abspath(a.out) == os.path.abspath(a.fit): raise SystemExit('restack: --out is the folder of the fit; the input would be overwritten')
+    files = lambda D: {(s.st_dev, s.st_ino) for d in D for n in ('x.tif', 'y.tif', 'z.tif', 'meta.json') if os.path.isfile(f'{d}/{n}') for s in [os.stat(f'{d}/{n}')]}; home = {place(frame, d) for d in frame.grids}          # the files themselves, whatever link leads to them
+    if os.path.realpath(a.out) == os.path.realpath(a.fit) or files(d for _, d in io.fit_folders(a.fit)) & files(f'{a.out}/{n}' for n in home): raise SystemExit('restack: --out holds the files of the fit, directly or by a link; the input would be overwritten')
+    other = [] if frame.wide or not os.path.isdir(a.out) else sorted({n for n in ['.', *os.listdir(a.out)] if os.path.isfile(f'{a.out}/{n}/x.tif')} - home)
+    if other: raise SystemExit(f'restack: --out already holds {len(other)} mesh(es) that this fit does not have ({", ".join(other[:4])}); they would be taken for a part of it.  Use an empty --out folder.')
     if a.overlap < 64 or a.band < a.overlap + 96: raise SystemExit('restack: --overlap must be at least 64 and --band at least --overlap + 96')
     n = np.array(vol.shape)[::-1]; e = frame.extent
     if (e[:, 1] > 1.05 * n).any() or (e[:, 1] < .1 * n).all(): raise SystemExit(f'restack: the fit reaches x y z {e[:, 1].round().astype(int).tolist()}, the prediction has {n.tolist()} voxels: not the same grid.  --scale is prediction voxels per fit voxel (now {a.scale:g}).')
@@ -88,8 +96,12 @@ def key(*v): return hashlib.sha1(json.dumps(v, sort_keys=True, default=str).enco
 
 
 def folder(work, frame, vol, o=C.DEFAULT):
-    """finished blocks live in a folder named after everything they depend on, so another fit, axis or prediction never finds them"""
-    f = f'{work}/{key(C.VERSION, frame.digest(), vol.path, vol.shape, {k: o[k] for k in C.BLOCK})}'; os.makedirs(f, exist_ok=True); return f
+    """finished blocks live in a folder named after everything they depend on, so another fit, axis or prediction never finds them.  A remote prediction is its address, a local one its files: it may still have been incomplete the last time"""
+    fit = frame.digest(); name = lambda pred: f'{work}/{key(C.VERSION, fit, pred, vol.shape, {k: o[k] for k in C.BLOCK})}'; f, old = name(vol.files() or vol.path), name(vol.path)
+    if not os.path.isdir(f):
+        if os.path.isdir(old): raise SystemExit(f'restack: {old} was made by an earlier version, which did not notice when the files of a local prediction changed.\nIf {vol.path} was complete then and is still the same, keep the finished bands:  mv {old} {f}\nIf not, or if in doubt:  rm -r {old}')
+        if os.path.isdir(work) and os.listdir(work): C.log(f'nothing in {work} was solved with this fit, axis, hand, scale and prediction: starting from the beginning')
+    os.makedirs(f, exist_ok=True); return f
 
 
 def one_band(frame, vol, p, q, near, a, o, blocks, numbers, file):
@@ -108,16 +120,18 @@ def main(a):
     z0, z1 = a.z or (int(frame.z[0]), int(frame.z[1]) + 1); B = plan(frame, vol, z0, z1, a); C.log(f'{len(frame.grids)} grid(s), slices {z0}..{z1}, {len(B)} band(s); hand {frame.hand:+.0f}, {"given" if a.hand else "from the fit"} ({frame.note})')
     os.makedirs(a.out, exist_ok=True); tmp = None if a.work else f'{a.out}/.parts'
     if tmp: shutil.rmtree(tmp, ignore_errors=True)          # left behind by a run that was stopped
-    blocks = folder(a.work or tmp, frame, vol, o); files, chains = [], []
+    blocks = folder(a.work or tmp, frame, vol, o); files, infos, chains = [], [], []
     for p, q, fresh in B: chains += [[]] if fresh else []; chains[-1].append((p, q))
     for chain in chains:
         kept = lambda p, q: f'{blocks}/band_{p}_{q}_{key(o, chain, SWEEPS, a.mode, a.refine, a.offset, a.overlap)}.npz'; near = agree(frame, vol, chain, a, o, blocks) if len(chain) > 1 and not all(os.path.isfile(kept(*c)) for c in chain) else None
         for i, (p, q) in enumerate(chain):
-            f = kept(p, q); C.log(f'band {len(files) + 1}/{len(B)}, z {p}..{q}' + (': finished before' if os.path.isfile(f) else ''))
-            if not os.path.isfile(f): one_band(frame, vol, p, q, near and (files[-1] if i else None, near[i + 1] if i + 1 < len(chain) else None), a, o, blocks, f'{blocks}/numbers_{p}_{q}_{key(o, chain, SWEEPS, a.overlap)}.npz', f)
-            files.append(f)
-    rep = write_all(frame, B, files, a); infos = [json.loads(str(np.load(f)['info']))['info'] for f in files]
+            f = kept(p, q); before = os.path.isfile(f); C.log(f'band {len(files) + 1}/{len(B)}, z {p}..{q}' + (': finished before' if before else ''))
+            if not before: one_band(frame, vol, p, q, near and (files[-1] if i else None, near[i + 1] if i + 1 < len(chain) else None), a, o, blocks, f'{blocks}/numbers_{p}_{q}_{key(o, chain, SWEEPS, a.overlap)}.npz', f)
+            files.append(f); infos.append(json.loads(str(np.load(f)['info']))['info'])
+            if before and 'pieces' not in infos[-1]: C.log(f'  no papyrus near the mesh in slices {p}..{q}')
+    none = not any('pieces' in i for i in infos); rep = None if none else write_all(frame, B, files, a)
     if tmp: shutil.rmtree(tmp)
+    if none: raise SystemExit('restack: no papyrus near the mesh in any band; nothing was written.  Is the prediction complete, and of this scroll?  (If the files behind an https:// or s3:// address have changed since the first run, use an empty --work folder.)')
     rep = dict(slices=[z0, z1], hand=frame.hand, hand_from='--hand' if a.hand else frame.note, bands=infos, **rep, seconds=round(time.time() - t0, 1), processor_seconds=round(time.process_time(), 1), peak_memory_gb=round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6, 2), options=o); json.dump(rep, open(f'{a.out}/report.json', 'w'), indent=1); C.log(f'done in {time.time() - t0:.0f} s, {rep["peak_memory_gb"]} GB -> {a.out}')
 
 
@@ -151,7 +165,7 @@ def _weight(z, r):
 def write(frame, d, parts, ramp, seams, a, tally):
     """one grid.  tally: nodes on two sheets at the seams; jumping edges at seams, elsewhere, in the input: (count, of)"""
     q = frame.grids[d]; f = C.finer(q['step'], a.refine); H, L = q['shape']; h, l = (H - 1) * f + 1, (L - 1) * f + 1; chunk = max(1, min(128, 4000000 // l) // f) * f; meta = json.loads(io._get(f'{d}/meta.json') or b'{}'); meta['scale'] = [x * f for x in meta.get('scale') or [frame.scale / q['step']] * 2]
-    name = os.path.basename(d.rstrip('/')) if os.path.abspath(d) != os.path.abspath(a.fit) else ''; out = os.path.join(a.out, name) if name else a.out; os.makedirs(out, exist_ok=True); X = [io.read_grid(f'{d}/{c}.tif').astype(np.float32) for c in 'xyz']; box = np.array([[np.inf, -np.inf]] * 3)
+    name = place(frame, d); out = os.path.join(a.out, name); os.makedirs(out, exist_ok=True); X = [io.read_grid(f'{d}/{c}.tif').astype(np.float32) for c in 'xyz']; box = np.array([[np.inf, -np.inf]] * 3)
     W = [io.RowWriter(f'{out}/{n}.tif', (h, l), t) for n, t in (('x', 'f4'), ('y', 'f4'), ('z', 'f4'), ('stability', 'u1'), ('turn_shift', 'i4'), ('state', 'u1'))]; low = [np.zeros((H, L), t) for t in (np.uint8, np.int16)]; step = q['step'] / f; tail = None
     for r in range(0, h, chunk):
         e = min(r + chunk, h); lo, hi = r // f, min((e - 1) // f + 2, H); base = np.stack([x[lo:hi] for x in X], -1)
@@ -175,7 +189,7 @@ def write(frame, d, parts, ramp, seams, a, tally):
         if len(c):
             for x, y in zip(X + low, [P[c * f - r][:, ::f, i] for i in range(3)] + [A[0][c * f - r][:, ::f], A[1][c * f - r][:, ::f]]): x[c] = y
     for w in W: w.close()
-    io.write_meta(out, meta, np.where(np.isfinite(box), box, 0).tolist()); return regions(frame, d, name or '.', X, low, f, a)
+    io.write_meta(out, meta, np.where(np.isfinite(box), box, 0).tolist()); return regions(frame, d, name, X, low, f, a)
 
 
 def regions(frame, d, name, X, low, f, a):

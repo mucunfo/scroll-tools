@@ -176,7 +176,10 @@ The first one took 12.5 minutes from a clean clone, with 1.65 GB of memory at th
 | `changes.csv` | every region that changed winding: winding, by how many, area in cm², stability, place in the grid and in the volume |
 | `report.json` | per band: time, energy before and after, how good the fit looked; for the run: seams, share of jumping mesh edges at the seams, elsewhere and in the input, peak memory, options |
 
-`--skip-z A B` leaves slices unread and unchanged. `--scale 0.25` is for a fit in 2.4 µm voxels and a 9.6 µm prediction (the axis is then in fit voxels too). `--work` can be shared: blocks are filed under a digest of the mesh, axis, hand, scale and prediction, so another fit never picks them up. The same fit moved to another place finds its bands again. (Until 25 December 2026 a run that did so wrote the input back unrepaired, with an empty `changes.csv`; run the same command again. No result on this page came from such a run.)
+`--skip-z A B` leaves slices unread and unchanged. `--scale 0.25` is for a fit in 2.4 µm voxels and a 9.6 µm prediction (the axis is then in fit voxels too). `--work` can be shared: finished work is filed under a digest of the mesh, the name of its folder, axis, hand, scale and prediction, so another fit never picks it up.
+The same fit moved to another place finds its bands again; one single grid must keep its folder name, written without a slash at the end. A local prediction is known by the names, sizes and dates of its files, so bands solved before its download was complete are solved again; a remote one by its address as you wrote it.
+
+Until 25 December 2026 two kinds of resumed run could leave part of the mesh unrepaired without a word: one that went on with the fit under another path (the bands finished before that came back as they went in; `changes.csv` is empty only when that was all of them), and one with a local prediction that was completed after the first run. If either may be yours, run the same command again. No result on this page came from such a run.
 
 ## Open it in VC3D
 

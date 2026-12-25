@@ -1,8 +1,8 @@
 """python -m unittest discover -s tests      (invented data: these tests look for defects, the results in README.md are on real scrolls)"""
-import csv, itertools, os, subprocess, sys, tempfile, unittest
+import csv, glob, itertools, json, os, shutil, subprocess, sys, tempfile, unittest
 import numpy as np
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, HERE)
-from restacklib import core as C, fit as F, io, native as N
+from restacklib import core as C, fit as F, io, native as N, run
 
 PITCH, R0, TURNS, C0 = 16., 26., 5, 128.
 
@@ -24,14 +24,13 @@ def write_fit(d, nz, error, step=8.):
 
 def write_one_grid(d, nz, error, step=20.):
     """the same spiral as one grid, columns about one step apart, and its axis"""
-    import json
     psi = [0.]
     while psi[-1] < TURNS: psi.append(psi[-1] + step / (2 * np.pi * radius(psi[-1])))
     Z, U = np.meshgrid(np.arange(0, nz + 1, step), np.array(psi), indexing='ij'); r = radius(U + error(U, Z)); a = 2 * np.pi * U; P = np.stack([C0 + r * np.cos(a), C0 + r * np.sin(a), Z + .5], -1); io.write_tifxyz(d, P.astype(np.float32), dict(scale=[1 / step] * 2)); json.dump(dict(control_points=[dict(x=C0, y=C0, z=z) for z in (0, nz)]), open(d + '/axis.json', 'w'))
 
 
 def write_zarr(d, a):
-    import json, numcodecs
+    import numcodecs
     os.makedirs(d); c = numcodecs.Blosc(cname='zstd', clevel=1); n = 64; json.dump(dict(zarr_format=2, shape=a.shape, chunks=[n] * 3, dtype='|u1', compressor=c.get_config(), fill_value=0, order='C', filters=None, dimension_separator='/'), open(d + '/.zarray', 'w'))
     for i in itertools.product(*[range(-(-s // n)) for s in a.shape]):
         b = np.zeros((n,) * 3, np.uint8); s = a[tuple(slice(k * n, k * n + n) for k in i)]; b[tuple(slice(0, k) for k in s.shape)] = s; os.makedirs(f'{d}/{i[0]}/{i[1]}', exist_ok=True); open(f'{d}/{i[0]}/{i[1]}/{i[2]}', 'wb').write(c.encode(b))
@@ -52,7 +51,7 @@ class Pipeline(unittest.TestCase):
         d = tempfile.mkdtemp(); write_fit(d + '/fit', nz, error); write_zarr(d + '/pred.zarr', volume(nz)); subprocess.run([sys.executable, HERE + '/restack.py', '--fit', d + '/fit', '--pred', d + '/pred.zarr', '--out', d + '/out', '--z', '0', str(nz), *extra], check=True, stderr=subprocess.DEVNULL); bad = []; tot = 0
         for w in range(TURNS):
             P, m = io.read_tifxyz(f'{d}/out/w{w:03d}'); ok = (P > 0).all(-1); n = P.shape[1]; psi = w + np.linspace(0, 1, n); r = np.hypot(P[..., 0] - C0, P[..., 1] - C0); e = np.abs(r - radius(psi)[None])[ok]; bad.append((e > 2).sum()); tot += ok.sum()
-        import json; self.report = json.load(open(d + '/out/report.json')); return sum(bad) / tot, list(csv.DictReader(open(d + '/out/changes.csv')))
+        self.report = json.load(open(d + '/out/report.json')); return sum(bad) / tot, list(csv.DictReader(open(d + '/out/changes.csv')))
 
     def test_good_fit_is_left_alone(self):
         bad, rows = self.go(lambda p, z: 0 * p); self.assertLess(bad, .01); self.assertEqual(rows, [])
@@ -79,7 +78,7 @@ class Use(unittest.TestCase):
     """what goes wrong at the command line must say so"""
     @classmethod
     def setUpClass(c): c.d = tempfile.mkdtemp(); write_fit(c.d + '/fit', 160, lambda p, z: 0 * p); write_fit(c.d + '/bad', 160, lambda p, z: np.interp(p % 1, [0, .25, .35, .65, .75, 1], [0, 0, 1, 1, 0, 0])); write_zarr(c.d + '/pred.zarr', volume(160))
-    def cli(self, fit, out, *extra): r = subprocess.run([sys.executable, HERE + '/restack.py', '--fit', f'{self.d}/{fit}', '--pred', self.d + '/pred.zarr', '--out', f'{self.d}/{out}', *extra], capture_output=True, text=True); return r.returncode, r.stderr
+    def cli(self, fit, out, *extra, pred='pred.zarr'): r = subprocess.run([sys.executable, HERE + '/restack.py', '--fit', f'{self.d}/{fit}', '--pred', f'{self.d}/{pred}', '--out', f'{self.d}/{out}', *extra], capture_output=True, text=True); return r.returncode, r.stderr
     def mesh(self, out): return [io.read_tifxyz(f'{self.d}/{out}/w{w:03d}')[0] for w in range(TURNS)]
 
     def test_too_few_slices(self): code, e = self.cli('fit', 'o1', '--z', '10', '90'); self.assertNotEqual(code, 0); self.assertIn('at least 96', e)
@@ -90,6 +89,18 @@ class Use(unittest.TestCase):
 
     def test_out_is_not_the_fit(self): code, e = self.cli('fit', 'fit'); self.assertNotEqual(code, 0); self.assertIn('overwritten', e)
 
+    def test_out_is_not_the_fit_by_a_link(self):
+        """a link to the fit, a fit that is a link, a fit made of links to turns or to files: the input survives"""
+        d = self.d + '/ln'; shutil.copytree(self.d + '/bad', d + '/v'); write_one_grid(d + '/one', 160, lambda p, z: 0 * p); os.symlink('v', d + '/l'); os.symlink('one', d + '/lone'); os.makedirs(d + '/turns'); before = [open(f, 'rb').read() for f in sorted(glob.glob(d + '/v/*/*') + glob.glob(d + '/one/*'))]
+        for w in range(TURNS): os.symlink(f'../v/w{w:03d}', f'{d}/turns/w{w:03d}')
+        shutil.copytree(d + '/v', d + '/hard', copy_function=os.link); ax = '--umbilicus', d + '/one/axis.json'
+        for f, o, *x in (('v', 'l'), ('l', 'v'), ('one', 'lone', *ax), ('lone', 'one', *ax), ('turns', 'v'), ('v', 'hard')): code, e = self.cli('ln/' + f, 'ln/' + o, *x); self.assertNotEqual(code, 0, (f, o)); self.assertIn('overwritten', e)
+        self.assertTrue(before == [open(f, 'rb').read() for f in sorted(glob.glob(d + '/v/*/*') + glob.glob(d + '/one/*'))])
+
+    def test_out_holds_another_fit(self):
+        """turns of an earlier, larger fit are not left lying among those of this one"""
+        write_fit(self.d + '/more', 160, lambda p, z: 0 * p); os.rename(self.d + '/more/w004', self.d + '/more/w009'); self.assertEqual(self.cli('fit', 'st')[0], 0); self.assertEqual(self.cli('fit', 'st')[0], 0); code, e = self.cli('more', 'st'); self.assertNotEqual(code, 0); self.assertIn('w004', e); self.assertFalse(os.path.exists(self.d + '/st/w009'))
+
     def test_work_folder_knows_its_fit(self):
         """the same --work with another fit gives what a clean run gives, and a second run finds its bands"""
         for f, o, x in (('fit', 'a', ('--work', self.d + '/wk')), ('bad', 'b', ('--work', self.d + '/wk')), ('bad', 'c', ())): self.assertEqual(self.cli(f, o, *x)[0], 0)
@@ -99,7 +110,6 @@ class Use(unittest.TestCase):
 
     def test_the_same_fit_by_another_path(self):
         """finished bands are found again, and used, when the fit has moved; one grid per turn, then one single grid"""
-        import shutil
         bad = lambda p, z: np.interp(p % 1, [0, .25, .35, .65, .75, 1], [0, 0, 1, 1, 0, 0]); write_one_grid(self.d + '/here/one', 160, bad); shutil.copytree(self.d + '/bad', self.d + '/here/bad'); shutil.copytree(self.d + '/here', self.d + '/there')
         for f, *x in (('bad',), ('one', '--umbilicus', self.d + '/here/one/axis.json')):
             x += ['--work', f'{self.d}/wp_{f}']; self.assertEqual(self.cli('here/' + f, 'p1_' + f, *x)[0], 0); code, e = self.cli('there/' + f, 'p2_' + f, *x); self.assertEqual(code, 0); self.assertIn('finished before', e); n = ['/w%03d' % w for w in range(TURNS)] if f == 'bad' else ['']
@@ -109,13 +119,28 @@ class Use(unittest.TestCase):
 
     def test_bands_of_another_fit_are_refused(self):
         """a finished band whose turns are not in the fit stops the run instead of leaving the fit as it was"""
-        import glob, json
         x = '--work', self.d + '/wr'; self.assertEqual(self.cli('bad', 'r1', *x)[0], 0); f, = glob.glob(self.d + '/wr/*/band_*.npz'); d = dict(np.load(f)); i = json.loads(str(d['info']))
         for g in i['parts']: g['folder'] += '_old'
         np.savez(f, **dict(d, info=json.dumps(i))); code, e = self.cli('bad', 'r2', *x); self.assertNotEqual(code, 0); self.assertIn('--work', e); self.assertFalse(os.path.exists(self.d + '/r2/changes.csv'))
 
+    def test_a_prediction_completed_later(self):
+        """a local prediction still being downloaded: no papyrus at all stops the run, and what was solved on a part of it is not used once it is complete"""
+        x = '--work', self.d + '/wd'; p = self.d + '/dl.zarr'; shutil.copytree(self.d + '/pred.zarr', p, ignore=lambda d, n: [i for i in n if i.isdigit()]); code, e = self.cli('bad', 'd1', *x, pred='dl.zarr'); self.assertNotEqual(code, 0); self.assertIn('no papyrus', e); self.assertFalse(os.path.exists(self.d + '/d1/w000'))
+        code, e = self.cli('bad', 'd1', *x, pred='dl.zarr'); self.assertNotEqual(code, 0); self.assertIn('finished before', e); self.assertIn('no papyrus', e)
+        shutil.copytree(self.d + '/pred.zarr/0', p + '/0'); self.assertEqual(self.cli('bad', 'd2', *x, pred='dl.zarr')[0], 0); shutil.copytree(self.d + '/pred.zarr', p, dirs_exist_ok=True); code, e = self.cli('bad', 'd3', *x, pred='dl.zarr'); self.assertEqual(code, 0); self.assertNotIn('finished before', e); self.assertEqual(self.cli('bad', 'd4')[0], 0)
+        for a, b in zip(self.mesh('d3'), self.mesh('d4')): self.assertTrue((a == b).all())
+        shutil.copytree(p, self.d + '/moved.zarr'); self.assertIn('finished before', self.cli('bad', 'd3', *x, pred='moved.zarr')[1])
+
+    def test_work_of_earlier_versions(self):
+        """the folder of a remote prediction keeps its name (runs of days are under way); that of a local one, which did not say what was in the prediction, is refused with the way out"""
+        class V: path, shape = 'https://a.b/p.zarr/0', (1, 2, 3); files = lambda self: None
+        class G: digest = lambda self: 'fit'
+        self.assertEqual(os.path.basename(run.folder(self.d + '/wv', G(), V())), 'c50e3544a198')
+        w = self.d + '/wo'; self.assertEqual(self.cli('bad', 'v1', '--work', w)[0], 0); new, = os.listdir(w); v = io.Zarr(self.d + '/pred.zarr'); old = run.key(C.VERSION, F.Frame(self.d + '/bad').digest(), v.path, v.shape, {k: C.DEFAULT[k] for k in C.BLOCK}); os.rename(f'{w}/{new}', f'{w}/{old}'); code, e = self.cli('bad', 'v2', '--work', w); self.assertNotEqual(code, 0); self.assertIn(f'mv {w}/{old} {w}/{new}', e); os.rename(f'{w}/{old}', f'{w}/{new}'); self.assertIn('finished before', self.cli('bad', 'v2', '--work', w)[1])
+
+    def test_a_name_for_the_mesh(self): os.makedirs(self.d + '/nm'); io.write_meta(self.d + '/nm/', {}, [[0, 0]] * 3); self.assertEqual(json.load(open(self.d + '/nm/meta.json'))['uuid'], 'nm')
+
     def test_axis_outside_the_first_turn(self):
-        import json
         write_one_grid(self.d + '/one', 160, lambda p, z: 0 * p); json.dump(dict(control_points=[dict(x=4 * C0, y=4 * C0, z=4 * z) for z in (0, 160)]), open(self.d + '/ax4.json', 'w')); code, e = self.cli('one', 'o4', '--umbilicus', self.d + '/ax4.json'); self.assertNotEqual(code, 0); self.assertIn('innermost', e)
 
     def test_rings_do_not_tell_the_hand(self):
@@ -126,7 +151,6 @@ class Use(unittest.TestCase):
 
     def test_a_gap_in_the_innermost_turn(self):
         """slices where the innermost turn has no mesh do not stop the run"""
-        import shutil
         d = self.d + '/gap'; shutil.copytree(self.d + '/fit', d); P, m = io.read_tifxyz(d + '/w000'); P[6:18] = -1; io.write_tifxyz(d + '/w000', P, m); self.assertEqual(self.cli('gap', 'o6')[0], 0)
 
     def test_opens_in_vc3d(self):
