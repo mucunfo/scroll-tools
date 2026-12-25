@@ -25,3 +25,10 @@ blocks of 1024 voxels, the same draws for every score, so that differences have 
 **A score wins** if the interval of its difference to the score of today, on the main number, stays above zero, and it does not lose on *back* or *bad sheets*. Otherwise the README says that nothing won.
 
 **Not read:** the z ranges and scrolls kept for a final test (see `hold_out` in the lists).
+
+## Fixed on 25 December, 17:55 UTC, before any score was computed on a test scroll
+
+- Windows on the published lines, by row and column of 1280 px steps from the corner of the mesh. PHerc0306B: (1,2), (1,3). PHerc0343: (0,2), (0,3). PHerc0211: (0,0), (0,2), (0,3). Left out because a line only ends there or the
+  row is doubtful: PHerc0306B (1,1), (1,4); PHerc0343 (0,0), (0,1), (0,4); PHerc0211 (0,1), (0,4). The other windows of PHerc0306B and PHerc0343 count as without writing.
+- Reading everything takes days, so PHerc0841 is a random sample: 80 windows with letters (drawn from 211) and 120 without (from 1712 near labelled papyrus), seed 5. PHerc1451 has 11 labelled boxes and is not read.
+- The work stops at 19:50 UTC. If no score has won by then, that is the result.
