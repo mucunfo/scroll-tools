@@ -67,7 +67,13 @@ Sheets of all three tools, and the ink maps, open in the window of [VC3D](https:
 4. **The ink.** `python ink/overlay.py` turns ink maps into a volume; attach it and choose it under *Overlay* ([how](ink/README.md#the-ink-in-vc3d)).
 
 What it looks like: [`sheets/`](sheets/README.md#open-the-sheets-in-vc3d), [`restack/`](restack/README.md#open-it-in-vc3d), [`ink/`](ink/README.md#the-ink-in-vc3d). **Sheets written before 25 December 2026 do not open:** VC3D refuses all of them, for a field in `meta.json` (`sheets/`) or the number type of `turn_shift.tif` (`restack/`).
-Run the same `sheets.py` command again on the same folder (it does not solve again), and take the mesh of PHerc0814 again from this repository. We did not try other versions of VC3D, the ready-made packages, Windows or macOS.
+For `sheets/`, run the same `sheets.py` command again on the same folder; it does not solve again if its `work` folder is still there. Take the mesh of PHerc0814 again from this repository. For your own older output of `restack/`, change the number type in place:
+
+```bash
+python -c "import glob, sys, tifffile as t; [t.imwrite(f, t.imread(f).astype('i4'), compression='zlib') for f in glob.glob(sys.argv[1] + '/**/turn_shift.tif', recursive=True)]" OUT
+```
+
+We did not try other versions of VC3D, the ready-made packages, Windows or macOS.
 
 ## Credits
 
