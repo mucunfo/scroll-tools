@@ -42,7 +42,7 @@ Error of the position, in voxels of level 0 (8.64 or 9.362 µm), at places that 
 **These are not bounds.** They hold for cubes that lie inside the masked papyrus and look alike in the two volumes (correlation of 0.9 or more), found within a few voxels of where they were expected. Of the measured places 2 % did not pass, and 8 % on PHerc0268. A second AI agent, with its own program and its own places on five of the scrolls, found the same medians, and on PHerc0211 errors of 2 to 3 voxels at two places that we had left out and up to 2.9 at the rim.
 
 **Where it is worst.** Errors of more than one voxel are nearly all in y and x, on the outer turns and on loose pieces. We measured the worst places of two scrolls again with cubes of 48 and 96 voxels (that script is not here) and most of the difference stayed, in the same direction: there the two reconstructions really differ, and a smooth function does not follow them.
-Next to a seam (see below) z can be off by the height of the step if the seam is a little off its place. If a sheet has to sit better than all this, run [`sheets/snap/`](../sheets/snap) on it after moving it.
+Next to a seam (see below) z can be off by the height of the step if the seam is a little off its place. If a sheet has to sit better than all this, try [`sheets/snap/`](../sheets/snap) on it after moving it (we have not measured what that gives in the new volumes).
 
 **Below and above the measured heights** (`measured_from_to_z` in the JSON; the lowest 4 to 11 % and the highest 2 to 8 % of the slices lie outside) the function goes on in a straight line and nobody has checked it.
 
@@ -76,7 +76,7 @@ The cut is not quite flat in the new volume, hence two numbers, the lowest and t
 
 The other scrolls have no wave, and a seam or a wave is only written down where it takes away at least a fifth of the squared error in z. All of this describes the difference between the two volumes; it does not say which of them is closer to the papyrus.
 
-`transforms/PHerc1447/20261223155235-to-20250521151220-r1/` has the layout of the `transforms/` folders of the bucket: points `x, y, z`, from the new volume to the first one, one 3 x 4 matrix, and every measured pair as a landmark. Programs that read the published transforms can read it. It has the error of the column "matrix alone".
+`transforms/PHerc1447/20261223155235-to-20250521151220-r1/` has the layout of the `transforms/` folders of the bucket: points `x, y, z`, from the new volume to the first one, one 3 x 4 matrix, and every measured pair as a landmark. It has the same keys as the published files; we have not opened it in VC3D. It has the error of the column "matrix alone".
 
 ## Reading the new format
 
