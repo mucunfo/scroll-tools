@@ -210,4 +210,9 @@ The first one took 12.5 minutes from a clean clone, with 1.65 GB of memory at th
 
 `python -m unittest discover -s tests` checks the solver against brute force, that a good fit is left alone, that wrong turns are renumbered, that bands agree, that a mistake in one band does not climb into the next, and that wrong input is refused with a reason (invented data, to find defects).
 
-`bench/score.py` is the ruler, `bench/fetch_segments.py` gets published segments, `bench/hand.py` finds which way they wind, `bench/rivals.py` makes the two rivals, `bench/reading.py` is the reading test ([INK.md](bench/INK.md)), `bench/figure.py` draws the before and after pictures. MIT licence.
+`bench/score.py` is the ruler, `bench/fetch_segments.py` gets published segments, `bench/hand.py` finds which way they wind, `bench/rivals.py` makes the two rivals, `bench/reading.py` is the reading test ([INK.md](bench/INK.md)), `bench/figure.py` draws the before and after pictures.
+
+## Licence
+
+The program is MIT. **The meshes are not:** the published fits and the predictions are [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), not for commercial use, and a mesh that restack makes from them stays under those terms.
+The repaired mesh of PHerc0814 is made from `PHerc0814_b1` of [GreenTomato5](https://huggingface.co/datasets/GreenTomato5/herculaneum-winding-meshes) and from Vesuvius Challenge open data, and is published under CC BY-NC 4.0. If you pass it on, name both, say that restack changed it, and keep the licence.
