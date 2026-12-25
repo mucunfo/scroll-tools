@@ -32,3 +32,6 @@ blocks of 1024 voxels, the same draws for every score, so that differences have 
   row is doubtful: PHerc0306B (1,1), (1,4); PHerc0343 (0,0), (0,1), (0,4); PHerc0211 (0,1), (0,4). The other windows of PHerc0306B and PHerc0343 count as without writing.
 - Reading everything takes days, so PHerc0841 is a random sample: 80 windows with letters (drawn from 211) and 120 without (from 1712 near labelled papyrus), seed 5. PHerc1451 has 11 labelled boxes and is not read.
 - The work stops at 19:50 UTC. If no score has won by then, that is the result.
+
+Added at 18:30 UTC, seen on the tuning pages, test scrolls still not scored: on PHercParis4 the best "front" windows without a label are full of clear letters that nobody labelled. Published labels cover parts of a page. So front windows of
+the pages with published labels (PHercParis4, PHerc0009B, PHerc0500P2) and of PHerc0139 do not count as "without writing" while tuning. The same will be true of some windows of PHerc0841; *back* is the clean comparison there.
