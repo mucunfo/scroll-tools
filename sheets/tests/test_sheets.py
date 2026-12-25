@@ -109,6 +109,13 @@ class Spiral(unittest.TestCase):
         x, y = (read_tiff(f'{self.d}/{o}/sheets/s00000/x.tif') for o in ('one', 'level2')); ok = x > 0; self.assertTrue(np.allclose(y[ok], (x[ok] + .5) * 4 - .5, atol=1e-2)); self.assertTrue((y[~ok] == -1).all())
         j = json.loads(pathlib.Path(self.d, 'level2/index.json').read_text()); self.assertEqual(j['per_prediction_voxel'], 4); self.assertTrue(np.allclose(j['sheets'][0]['bbox_xyz'], b['bbox'], atol=.06))
 
+    def test_opens_in_vc3d(self):
+        """VC3D refuses a surface whose meta.json has a text in "coordinates" (it wants an object), or a tif of a type or a size that it does not store"""
+        for d in pathlib.Path(self.d, 'one/sheets').iterdir():
+            m = json.loads((d / 'meta.json').read_text()); self.assertIn('voxels_of', m); self.assertIsInstance(m.get('coordinates', {}), dict); self.assertEqual((m['format'], len(m['scale']), len(m['bbox'])), ('tifxyz', 2, 2))
+            a = {f.stem: read_tiff(f) for f in d.glob('*.tif')}; self.assertEqual(set(a), {'x', 'y', 'z', 'confidence'}); self.assertEqual(len({v.shape for v in a.values()}), 1); ok = a['x'] > 0; self.assertTrue(((a['x'] == -1) | ok).all())
+            for k, c in enumerate('xyz'): self.assertAlmostEqual(m['bbox'][0][k], a[c][ok].min(), delta=.01); self.assertAlmostEqual(m['bbox'][1][k], a[c][ok].max(), delta=.01)
+
     def test_threads(self): self.run_cli('four', 4); self.assertEqual(digest(self.d + '/one'), digest(self.d + '/four'))
 
     def test_killed_and_resumed(self):

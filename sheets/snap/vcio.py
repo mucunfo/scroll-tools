@@ -194,6 +194,8 @@ def write_tifxyz(path, P, ok, step, meta, channels):
         tifffile.imwrite(f"{path}/{k}.tif", a, compression="zlib")
     q = P[ok][:, ::-1] if ok.any() else np.zeros((1, 3))
     m = {k: v for k, v in meta.items() if k not in ("bbox", "scale", "area_vx2", "area_cm2")}
+    if isinstance(m.get("coordinates"), str):  # sheets.py wrote a text here once; VC3D refuses a sheet with it
+        m["voxels_of"] = m.pop("coordinates")
     m.update(format="tifxyz", type="seg", uuid=os.path.basename(path.rstrip("/")), scale=[1 / step, 1 / step],
              bbox=[q.min(0).tolist(), q.max(0).tolist()], extra_channels=sorted(channels))
     with open(f"{path}/meta.json", "w") as f:
