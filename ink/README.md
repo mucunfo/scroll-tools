@@ -30,7 +30,7 @@ That is a page of 4.2 cm2 with published labels: 54 processor seconds on 2 threa
 | `NAME_fibres.jpg` | the same ink over the papyrus fibres |
 | `NAME_ink.tif` | 8 bit ink probability at scan resolution; 0 = outside the sheet |
 | `layers.zarr` | 33 flattened layers, OME-Zarr, surface at layer 16, in the order of the published surface volumes (`vc_render_tifxyz` needs `--flip-normals` to give the same order) |
-| `NAME.tifxyz` | the sheet as it was read: flattened if it needed it, front = written side. Opens in VC3D |
+| `NAME.tifxyz` | the sheet as it was read: flattened if it needed it, front = written side. [Opens in VC3D](#the-ink-in-vc3d) |
 | `report.json` | area of the sheet and share that was not read, side and why, cost, writing score, everything needed to repeat the run |
 
 Scans of 7.9 to 9.6 um per voxel work directly. For a 2.4 um scan use `--level 2`. If the sheet coordinates are not in voxels of level 0, say which level with `--mesh-level`. `--rows` adds a picture with the baselines and the height of the rows in millimetres:
@@ -56,6 +56,24 @@ Error in voxels (8.64 or 9.362 um): the median at places that took no part in th
 
 Four labelled pages of PHerc1447 read in both volumes give a mean AUC of 0.814 in the first and 0.818 in the new one, a difference of +0.004 [-0.009, +0.015]: no gain that we can show. With the mesh left as it was, 0.584. [`volumes/ready/`](../volumes/ready) has published meshes already moved.
 The worst places, the limits and the z where the highest third of each scroll begins in the new volume are in [its README](../volumes/README.md).
+
+## The ink in VC3D
+
+```bash
+python overlay.py out/w00 -o w00-ink.zarr          # or several folders, or the folder of a whole batch
+```
+
+This puts the ink map back into the scan: an OME-Zarr on the grid of the scan, with the ink in the voxels within 3 voxels of the sheet and nothing elsewhere. 3.3 cm² took 25 seconds and 23 MB. In VC3D, with a project on the same scan ([steps](../README.md#open-the-results-in-vc3d)):
+
+1. *File > Attach Volume...*, the `.zarr` folder.
+2. *File > Stores > Import from Folder...*, `NAME.tifxyz`, as in the steps for sheets. Click it in *Volume Package*.
+3. *Overlay*, in the bar at the bottom: choose the volume, tick *Intensity as alpha*, colour map *Red*.
+
+![VC3D with an ink map as overlay: on the flat sheet on the left, and on the sheet in two slices on the right](img/vc3d.jpg)
+
+*PHerc0814, segment 20250925222237, in VC3D 54e1f07 of 25 December 2026. The ink lies on the sheet and, on the right, on the same papyrus in the slices. The Vesuvius Challenge has published this segment with a map of the same model, Argus V3, which was trained on this scroll.*
+
+Also tried with a 2.4 µm scan read with `--level 2`. The panel *Ink Detection* of VC3D is something else: it only shows the maps published in the catalog. When several sheets are given and two come closer than the 3 voxels, the larger value is kept, so ink can show on a neighbour; `--thick 1` helps.
 
 ## Does it read what is written?
 

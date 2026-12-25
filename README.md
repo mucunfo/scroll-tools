@@ -57,6 +57,18 @@ Sheets are `tifxyz` folders and scans are OME-Zarr, the formats of VC3D and of t
 
 What we have **not** done: take a whole large scroll from the scan to the letters, or fit a spiral to the output of `sheets/`. The largest scroll cut into sheets so far is PHerc0175A, 11 cm tall, in six slabs, 4.2 hours on a desktop computer; its purity is not known.
 
+## Open the results in VC3D
+
+Sheets of all three tools, and the ink maps, open in the window of [VC3D](https://github.com/ScrollPrize/villa/tree/main/volume-cartographer), the program of the Vesuvius Challenge. These are the steps we took, with VC3D 54e1f07 of 25 December 2026, built from source on Ubuntu 24.04:
+
+1. **The scan.** *File > Open Data Catalog...* (it comes up by itself on the first start), choose the scroll, *Create Project...*, tick the scan the sheets were made on, *Create and Open*. The scan is streamed, not downloaded.
+2. **The sheets.** *File > Stores > Import from Folder...*: *tifxyz surfaces*, the folder that holds the sheets, *New* next to *UUID namespace*, *Bind to the active volume* ticked, *Scale* 1, *OK*.
+3. **Look.** *Volume Package* in the bar at the bottom lists them; click a name and the sheet is drawn from the scan. Ctrl+click on the sheet takes the slices to that point, where every sheet is a line on the papyrus. *Viewer Controls* makes the lines thicker.
+4. **The ink.** `python ink/overlay.py` turns ink maps into a volume; attach it and choose it under *Overlay* ([how](ink/README.md#the-ink-in-vc3d)).
+
+What it looks like: [`sheets/`](sheets/README.md#open-the-sheets-in-vc3d), [`restack/`](restack/README.md#open-it-in-vc3d), [`ink/`](ink/README.md#the-ink-in-vc3d). **Sheets written before 25 December 2026 do not open:** VC3D refuses all of them, for a field in `meta.json` (`sheets/`) or the number type of `turn_shift.tif` (`restack/`).
+Run the same `sheets.py` command again on the same folder (it does not solve again), and take the mesh of PHerc0814 again from this repository. We did not try other versions of VC3D, the ready-made packages, Windows or macOS.
+
 ## Credits
 
 - **Scans, predictions, meshes, labels:** Vesuvius Challenge open data and its contributors, [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Please cite: Giorgio Angelotti, Stephen Parsons, Sean Johnson, Elian Rafael Dal Prà, Johannes Rudolph, Paul Tafforeau, Alessandro Mirone,

@@ -31,7 +31,7 @@ Share of 1,305,620 reference points within 3 voxels (28 µm) of the mesh, on the
 
 Coordinates are voxels of level 0, rounded to 1/8 of a voxel (1.2 µm) to keep the files small, of `PHerc0814/volumes/20250804134230-9.362um-1.2m-113keV-masked.zarr`.
 
-- **VC3D:** open a project on that volume, then *Import from Folder*: this folder, *tifxyz surfaces*, bind to the active volume, scale 1, and *New* for the UUID namespace. We took these steps from the source code of VC3D and did not try the dialog.
+- **VC3D** (tried with VC3D 54e1f07 of 25 December 2026: all 82 windings open and lie where they should): *File > Open Data Catalog...*, PHerc0814, *Create Project...*, tick volume 20250804134230, *Create and Open*. Then *File > Stores > Import from Folder...*: *tifxyz surfaces*, this folder, *New* for the UUID namespace, *Bind to the active volume* ticked, scale 1. Click a winding in *Volume Package*; Ctrl+click on it moves the slices there. [Picture](../../README.md#open-it-in-vc3d). A copy of this folder from before 25 December 2026 is refused; only the number type of `turn_shift.tif` has changed.
 - **Official renderer** (tried on a crop of winding `w060`: papyrus fibres, with holes):
 
 ```bash

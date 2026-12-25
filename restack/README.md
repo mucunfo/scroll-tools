@@ -35,7 +35,7 @@ python restack.py --fit FIT --pred SURFACE_PREDICTION.zarr --out OUT --work WORK
 
 - **In:** a folder of `tifxyz` (one per 360-degree winding, or the whole spiral in one grid plus `--umbilicus`) and the published surface
   prediction (`surface-m7`), from disk, `https://` or `s3://`.
-- **Out:** the same `tifxyz` layout, repaired; how stable each decision was; a map and a table of what changed winding. The official renderer, `vc_render_tifxyz`, drew a whole winding of PHerc0814 from it as it is; we have not opened it in the window of VC3D.
+- **Out:** the same `tifxyz` layout, repaired; how stable each decision was; a map and a table of what changed winding. The official renderer, `vc_render_tifxyz`, drew a whole winding of PHerc0814 from it as it is, and it [opens in VC3D](#open-it-in-vc3d).
 - Two threads of a processor. With `--work DIR` a stopped run goes on from the finished blocks and bands. A first run that downloads its own data is under [Try it](#try-it); read [Before you run it](#before-you-run-it) for your own fit.
 - **Cost, measured on a shared 4-core machine:** PHerc0814, 384 slices: 12 minutes from nothing, downloads included, 1.7 GB of memory. PHercParis4, 384 slices with its 113,825 columns: 30 minutes once the blocks are read, 3.1 GB. Peak memory depends on the
   cross-section, not on the height. `--work` takes 0.1 GB of disk per band on PHerc0814 and about 0.7 GB on PHercParis4; without it the same space is used inside `--out` until the run ends.
@@ -171,12 +171,20 @@ The first one took 12.5 minutes from a clean clone, with 1.65 GB of memory at th
 |---|---|
 | `x.tif y.tif z.tif meta.json` | the repaired mesh, same layout as the input, with more nodes when the step is above 16 voxels (`--refine N` sets it, `--refine 1` keeps the input grid) |
 | `stability.tif` | 0 no mesh; 1 to 255: how often the winding number came back in four re-solves, where the mesh lies on papyrus; at most half where it was interpolated; 38 where no papyrus of that winding was found; 1 where two bands disagree. Not a probability, see above |
-| `turn_shift.tif` | how many windings away from the input fit the node now lies; 0 = same winding |
+| `turn_shift.tif` | how many windings away from the input fit the node now lies; 0 = same winding (int32: VC3D does not take int16) |
 | `state.tif` | 3 on papyrus, 2 interpolated between papyrus of the same winding, 1 carried along by the windings around it, 4 between two sheets at a seam |
 | `changes.csv` | every region that changed winding: winding, by how many, area in cm², stability, place in the grid and in the volume |
 | `report.json` | per band: time, energy before and after, how good the fit looked; for the run: seams, share of jumping mesh edges at the seams, elsewhere and in the input, peak memory, options |
 
 `--skip-z A B` leaves slices unread and unchanged. `--scale 0.25` is for a fit in 2.4 µm voxels and a 9.6 µm prediction (the axis is then in fit voxels too). `--work` can be shared: blocks are filed under a digest of the mesh, axis, hand, scale and prediction, so another fit never picks them up.
+
+## Open it in VC3D
+
+![VC3D with the 82 repaired windings of PHerc0814: winding 64 drawn from the scan on the left, the lines of all windings on two slices on the right](docs/vc3d.jpg)
+
+*The mesh of [`ready/PHerc0814`](ready/PHerc0814) in VC3D 54e1f07 of 25 December 2026. Left: winding `w064`, drawn from the public 9.4 µm scan. Right: slices XY and YZ at the blue circle, each winding a line (the 19 published segments of the scroll are there too). Lines thickened in* Viewer Controls.
+
+The steps are in the [main README](../README.md#open-the-results-in-vc3d): import the output folder as tifxyz surfaces, with a scale of 1. All 82 windings came in. Before 25 December 2026 none did, because `turn_shift.tif` was int16. With a fit in other voxels than those of the open volume, the scale is how many voxels of the fit make one voxel of the volume; we only tried 1.
 
 ## How it works
 

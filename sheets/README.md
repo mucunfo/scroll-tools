@@ -97,7 +97,14 @@ vc_render_tifxyz -v $URL/PHerc0343P/volumes/20260304131111-2.215um-0.4m-111keV-m
 
 *The largest sheet of the whole PHerc0343P scan (2.4 cm²), drawn by `vc_render_tifxyz`. Black stripes are gaps of the papyrus; holes with straight edges are places where the sheet has no grid.*
 
-In VC3D, open a project on the volume named in `meta.json` and import `out/sheets` as surfaces with a scale of 1. We follow its documentation here: VC3D itself was not opened with these files.
+### Open the sheets in VC3D
+
+![VC3D with 245 sheets of PHercMAN5: the largest drawn from the scan on the left, the lines of all sheets on two slices on the right](img/vc3d.jpg)
+
+*245 sheets of a block of PHercMAN5 (`--z 3456:4608 --y 1152:3456 --x 1152:3456`, less than two minutes on 3 threads) in VC3D 54e1f07 of 25 December 2026. Left: the largest, 2.6 cm², drawn from the public 2.4 µm scan. Right: slices XY and YZ at the blue circle, each sheet a line (the thin straight one at the rim is a published mesh). Lines thickened in* Viewer Controls.
+
+The steps are in the [main README](../README.md#open-the-results-in-vc3d): a project on the volume named in `meta.json`, then import `out/sheets` as tifxyz surfaces with a scale of 1. All 245 came in, and VC3D measures the same area (2.58 cm² for the largest, 2.56 here). The 28 sheets of a block of PHerc0343P were imported too, but not looked at.
+Press *New* for the UUID namespace at every import: the names `s00000`, `s00001` ... come back in every run. Sheets written before 25 December 2026 are refused; the same command on the same folder writes them again in seconds.
 
 ## Limits
 
