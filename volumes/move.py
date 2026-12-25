@@ -1,7 +1,8 @@
-"""Move a sheet, or a list of points, from one volume of a scroll to the other.
+"""Move a sheet, a scroll axis or a list of points, from one volume of a scroll to the other.
 
     python volumes/move.py PHerc1447 old-to-new SHEET.tifxyz OUT.tifxyz
     python volumes/move.py PHerc1447 new-to-old SHEET.tifxyz OUT.tifxyz
+    python volumes/move.py PHerc0125 old-to-new umbilicus.json moved.json      a published scroll axis
     python volumes/move.py PHerc1447 old-to-new points.txt moved.txt        three numbers per line: z y x
 
 "old" is the first volume of the scroll and "new" the reconstruction of December 2026 (volumes/README.md has their names).
@@ -86,6 +87,9 @@ def sheet(source, target, move, about, here, there):
     if 'source_volume' in meta:
         meta['source_volume'] = about[there]
     note = {'from': about[here], 'to': about[there], 'by': 'scroll-tools volumes/move.py'}
+    meta.pop('seed', None)  # a point of the other volume
+    if not os.path.isdir(source):
+        meta.pop('channels', None)  # files that were not copied
     meta.update(format='tifxyz', type=meta.get('type', 'seg'), moved=note)
     with open(f'{target}/meta.json', 'w') as f:
         json.dump(meta, f, indent=1)
@@ -114,6 +118,45 @@ def read_points(path):
     return np.array(rows)
 
 
+def axis(source, target, move, about, here, there):
+    """An umbilicus.json as published: control points x, y, z and the volume they were drawn on."""
+    from vol import Store
+
+    folder, name = os.path.split(source)
+    raw = Store(folder or '.')(name)
+    if raw is None:
+        raise SystemExit(f'{source}: no such file')
+    if os.path.exists(target):
+        raise SystemExit(f'{target} exists already; delete it or give another name')
+    try:
+        data = json.loads(raw)
+        points = data['control_points']
+        zyx = np.array([[p['z'], p['y'], p['x']] for p in points], float)
+        meta = data['metadata'] = dict(data.get('metadata') or {})
+        um = float(re.search(r'-([0-9.]+)um', about[here])[1])
+        size = float(meta.get('voxelsize_um') or um)
+        if not np.isfinite(zyx).all():
+            raise ValueError
+    except (ValueError, KeyError, TypeError):
+        raise SystemExit(f'{source}: not a file with control_points, each with x, y and z, and metadata') from None
+    named = re.match(r'\d{14}(?=-umbilicus)', name)
+    drawn = str(meta.get('volume') or meta.get('source_volume') or (named[0] if named else ''))
+    if abs(size / um - 1) > 0.01:
+        raise SystemExit(f'{source}: drawn in voxels of {meta["voxelsize_um"]} um, and the volume has {um} um')
+    check(source, {'moved': meta.get('moved'), 'source_volume': drawn}, about, here)
+    if points:
+        for p, q in zip(points, move(zyx)):
+            p['z'], p['y'], p['x'] = (round(float(v), 2) for v in q)
+    depth, height, width = about[f'{there}_shape_zyx']
+    meta.pop('source_volume', None)
+    meta.update(volume=f'{about[there]}.zarr', volume_width=width, volume_height=height, volume_slices=depth)
+    meta['moved'] = {'from': about[here], 'to': about[there], 'by': 'scroll-tools volumes/move.py'}
+    os.makedirs(os.path.dirname(target) or '.', exist_ok=True)
+    with open(target, 'w') as f:
+        json.dump(data, f, indent=1)
+    return len(points)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('scroll')
@@ -127,6 +170,11 @@ def main(argv=None):
     t = Transform.load(o.scroll)
     here, there = WAYS[o.way]
     move = t.to_new if there == 'new' else t.to_old
+    if o.source.endswith('.json'):
+        if os.path.isdir(o.target):
+            raise SystemExit(f'{o.target} is a folder; the axis needs the name of a file')
+        print(f'{axis(o.source, o.target, move, t.about, here, there)} points, now in voxels of {t.about[there]}')
+        return
     if os.path.isfile(o.source):
         points = read_points(o.source)
         if os.path.isdir(o.target):

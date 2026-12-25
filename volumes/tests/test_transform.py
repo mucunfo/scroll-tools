@@ -157,3 +157,34 @@ def test_the_published_transforms(path):
     assert d['fixed_volume'] == about['old'] + '.zarr'
     assert np.median(np.abs(moving @ M[:, :3].T + M[:, 3] - fixed)) < 0.5
     assert np.median(np.linalg.norm(t.to_old(moving[:, ::-1])[:, ::-1] - fixed, axis=1)) < 0.5
+
+
+def test_a_scroll_axis(tmp_path):
+    about = dict(TRUE, scroll='X', new='20270101000000-9.362um', old='20250101000000-9.362um', new_shape_zyx=[9, 8, 7], old_shape_zyx=[6, 5, 4])
+    (tmp_path / 't.json').write_text(json.dumps(about))
+    points = [dict(x=3000, y=3100, z=5000, score=100), dict(x=4000, y=4100, z=15000, score=90)]
+    (tmp_path / 'a.json').write_text(json.dumps(dict(control_points=points, metadata=dict(volume='20250101000000-9.362um.zarr', voxelsize_um=9.362))))
+    run = lambda way, a, b: move.main([str(tmp_path / 't.json'), way, str(tmp_path / a), str(tmp_path / b)])
+    run('old-to-new', 'a.json', 'b.json')
+    moved = json.loads((tmp_path / 'b.json').read_text())
+    want = Transform(TRUE).to_new([[5000, 3100, 3000], [15000, 4100, 4000]])
+    assert np.allclose([[p['z'], p['y'], p['x']] for p in moved['control_points']], want, atol=0.006)
+    assert moved['control_points'][1]['score'] == 90 and moved['metadata']['voxelsize_um'] == 9.362
+    assert moved['metadata']['volume'].startswith('20270101') and moved['metadata']['volume_slices'] == 9
+    with pytest.raises(SystemExit, match='lies on volume'):
+        run('old-to-new', 'b.json', 'c.json')
+    for name, text, says in (
+        ('bad.json', '{', 'control_points'),
+        ('point.json', '{"control_points": [{"x": 1}]}', 'control_points'),
+        ('coarse.json', '{"control_points": [], "metadata": {"voxelsize_um": 18.7}}', '18.7 um'),
+        ('size.json', '{"control_points": [], "metadata": {"voxelsize_um": "abc"}}', 'and metadata'),
+        ('nan.json', '{"control_points": [{"x": 1, "y": NaN, "z": 1}]}', 'control_points'),
+        ('20260101000000-umbilicus-1.json', '{"control_points": [], "metadata": null}', 'lies on volume'),
+    ):
+        (tmp_path / name).write_text(text)
+        with pytest.raises(SystemExit, match=says):
+            run('old-to-new', name, 'd.json')
+    with pytest.raises(SystemExit, match='exists already'):
+        run('old-to-new', 'a.json', 'b.json')
+    with pytest.raises(SystemExit, match='no such file'):
+        run('old-to-new', 'none.json', 'd.json')
