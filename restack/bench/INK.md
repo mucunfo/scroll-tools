@@ -68,6 +68,12 @@ To see what happens in between, the two bands not drawn where the fit is worst a
 
 ![before and after](../docs/reading.jpg)
 
+**In short.** 59 pages of three scrolls, 15.1 cm2 of labelled papyrus, all of them reported. Mean AUC against the published labels: **0.918 on the untouched fit, 0.922 after the snap, 0.958 after restack**, 0.972 on the segments traced by people. 23 pages read better after restack, 2 read worse, 34 stay within 0.02.
+
+- **The gain is where the fit had left its sheet.** On the 17 pages where it held less than half of the labelled papyrus the mean goes from 0.822 to 0.939 (14 better, 1 worse). On the other 42 it goes from 0.957 to 0.965, and the interval holds 0. The median page gains 0.002.
+- **One band, 17280, gives much of it.** Without that band the gain over the fit is +0.017 (+0.002 to +0.034), 16 better and 2 worse. The gain over the snap is then +0.014 (-0.001 to +0.030): **outside that band, an advantage over the snap is not shown.**
+- **It is shown on PHercParis4 only.** The four pages of PHerc0841 and PHerc0814 go both ways.
+
 ## First round: 45 pages, 11.7 cm2
 
 **By the rule written beforehand, the repaired pages read better: mean AUC 0.917 on the untouched fit, 0.918 after the snap, 0.954 after restack, 0.971 on the segments traced by people.** 14 pages gain, 2 lose, 29 stay the same. **The gain is not spread over the scroll. Almost all of it comes from one band**, the one where the fit had left its sheets.
@@ -96,3 +102,118 @@ Rectina M6 says the same: restack - fit +0.035 (+0.005 to +0.074), 13 / 3 / 29; 
 - `--mode local`, which the README recommends on good fits, is as good where the fit is right and gives half of the gain in the band where it is not.
 
 *Is it the choice of turn?* Not in the protocol, asked afterwards: in band 17280 the fit and the snap were also read one turn further in and one further out (`--shift`). Taking for every page the best of the three turns gives 0.806 for the fit and 0.809 for the snap, against 0.981 for restack.
+
+## Second round: 14 pages, 3.4 cm2, in the two bands not drawn where the fit is worst
+
+**The gain over the fit shows here too: +0.047 (+0.015 to +0.061), 9 pages better, none worse, 5 the same. Over the snap it is +0.033, but the interval touches 0 (-0.000 to +0.051)**: 3 pages better, none worse, 11 the same.
+
+| band | pages | within 3 voxels: fit, snap, restack | AUC: fit | snap | `local` | **restack** | people | legible cells: fit, snap, restack, people |
+|---|---|---|---|---|---|---|---|---|
+| PHercParis4 7680 | 6 | 52%, 75%, 81% | 0.941 | 0.950 | 0.986 | **0.986** | 0.984 | 91%, 91%, 96%, 95% |
+| PHercParis4 10368 | 8 | 59%, 71%, 76% | 0.907 | 0.924 | 0.951 | **0.955** | 0.967 | 84%, 84%, 89%, 95% |
+
+Here the snap helps as well (+0.014, 6 better, 1 worse). What restack adds to it comes from three pages where the nearest sheet is the wrong one: +0.20, +0.17 and +0.07. `local` does as well as the default (+0.045 over the fit). Rectina M6: restack - fit +0.043 (+0.016 to +0.061), 6 / 0 / 8; restack - snap +0.025 (+0.002 to +0.038), 3 / 0 / 11.
+
+## Both rounds: 59 pages
+
+| | pages | restack - fit | 95%, groups | better / worse / same | restack - snap | 95%, groups | better / worse / same |
+|---|---|---|---|---|---|---|---|
+| **all, Argus V3** | 59 | **+0.040** | +0.012 to +0.073 | 23 / 2 / 34 | **+0.035** | +0.008 to +0.070 | 16 / 3 / 40 |
+| all, Rectina M6 | 59 | +0.037 | +0.012 to +0.067 | 19 / 3 / 37 | +0.032 | +0.007 to +0.065 | 14 / 3 / 42 |
+| without band 17280 | 51 | +0.017 | +0.002 to +0.034 | 16 / 2 / 33 | +0.014 | -0.001 to +0.030 | 8 / 3 / 40 |
+| fit holds less than half of the page | 17 | +0.117 | +0.050 to +0.166 | 14 / 1 / 2 | +0.116 | +0.048 to +0.167 | 14 / 1 / 2 |
+| fit holds half or more | 42 | +0.008 | -0.006 to +0.025 | 9 / 1 / 32 | +0.003 | -0.010 to +0.014 | 2 / 2 / 38 |
+
+Legible cells, all pages: 84% on the fit, 84% after the snap, **93% after restack**, 96% on the segments traced by people. Worst page: -0.142 (PHerc0841). Worst page of PHercParis4: -0.016.
+
+**Do not read +0.040 as the gain for a whole scroll.** The second round went to weak bands on purpose. In the nine labelled bands of PHercParis4 that were not read the fit holds 62% to 78% of the labelled papyrus, about as much as in bands 9984, 13440 and 15744 (70% to 81%), where the mean gain was +0.005.
+
+## The rest of what the protocol promised
+
+- **Pages split at 90%:** on the 5 pages where the fit held 90% or more, 0.986 before and 0.985 after, none better or worse; on the other 54, 0.912 before and 0.955 after.
+- **Turn numbers:** after restack the page lies on another turn number than in the fit on 2 of 59 pages (one in band 17280, one of PHerc0841), with `local` on 1. The snap is written as one mesh per turn and counts from another start, so its numbers cannot be compared.
+- **Holes:** counting only the points where fit, snap and restack all have a mesh, the first round gains +0.035 in place of +0.037. Filling holes is not where the gain comes from.
+- **Every page, with its own interval**, from the worst to the best:
+
+<details><summary>59 pages</summary>
+
+| page | round | labelled cm² | fit on its sheet | AUC: fit | snap | restack | people | restack - fit, 95% | restack - snap, 95% |
+|---|---|---|---|---|---|---|---|---|---|
+| 0841 14464 20260220214732 1 | 1 | 0.18 | 54% | 0.717 | 0.721 | 0.574 | 0.826 | -0.142 (-0.26 to -0.04) | -0.147 (-0.27 to -0.05) |
+| 0841 14464 20260220213127 2 | 1 | 0.21 | 41% | 0.788 | 0.793 | 0.755 | 0.861 | -0.032 (-0.09 to +0.01) | -0.038 (-0.09 to +0.00) |
+| Paris4 13440 20231210121321 5 | 1 | 0.20 | 74% | 0.912 | 0.916 | 0.896 | 0.970 | -0.016 (-0.04 to +0.01) | -0.020 (-0.04 to -0.00) |
+| Paris4 10368 20231012184424 2 | 2 | 0.25 | 69% | 0.990 | 0.988 | 0.986 | 0.993 | -0.004 (-0.01 to -0.00) | -0.002 (-0.01 to +0.00) |
+| Paris4 10368 20231210121321 4 | 2 | 0.13 | 81% | 0.912 | 0.911 | 0.908 | 0.984 | -0.004 (-0.02 to +0.02) | -0.003 (-0.02 to +0.01) |
+| Paris4 13440 20230702185753 3 | 1 | 0.12 | 76% | 0.993 | 0.991 | 0.989 | 0.996 | -0.004 (-0.01 to -0.00) | -0.002 (-0.01 to -0.00) |
+| Paris4 13440 20231007101619 8 | 1 | 0.11 | 75% | 0.983 | 0.981 | 0.981 | 0.983 | -0.002 (-0.01 to +0.00) | -0.000 (-0.00 to +0.00) |
+| Paris4 7680 20231031143852 3 | 2 | 0.11 | 51% | 0.982 | 0.981 | 0.980 | 0.978 | -0.002 (-0.01 to +0.01) | -0.001 (-0.00 to +0.00) |
+| Paris4 15744 20231012184424 6 | 1 | 0.28 | 98% | 0.988 | 0.987 | 0.986 | 0.990 | -0.002 (-0.00 to -0.00) | -0.001 (-0.00 to +0.00) |
+| Paris4 15744 20230929220926 8 | 1 | 0.17 | 62% | 0.970 | 0.976 | 0.969 | 0.973 | -0.001 (-0.02 to +0.02) | -0.007 (-0.02 to +0.00) |
+| Paris4 15744 20231012184424 11 | 1 | 0.37 | 86% | 0.986 | 0.987 | 0.985 | 0.990 | -0.001 (-0.00 to +0.00) | -0.002 (-0.00 to +0.00) |
+| Paris4 15744 20231012184424 8 | 1 | 0.47 | 89% | 0.984 | 0.985 | 0.983 | 0.988 | -0.001 (-0.00 to +0.00) | -0.002 (-0.00 to -0.00) |
+| Paris4 9984 20231007101619 13 | 1 | 0.49 | 68% | 0.941 | 0.937 | 0.940 | 0.957 | -0.001 (-0.00 to +0.00) | +0.003 (-0.00 to +0.01) |
+| Paris4 15744 20231007101619 13 | 1 | 0.20 | 60% | 0.962 | 0.961 | 0.962 | 0.976 | -0.001 (-0.00 to +0.00) | +0.001 (-0.00 to +0.00) |
+| Paris4 15744 20231012184424 7 | 1 | 0.17 | 99% | 0.996 | 0.996 | 0.996 | 0.996 | -0.000 (-0.00 to +0.00) | +0.000 (-0.00 to +0.00) |
+| Paris4 15744 20231012184424 9 | 1 | 0.47 | 94% | 0.962 | 0.953 | 0.962 | 0.955 | -0.000 (-0.01 to +0.00) | +0.008 (-0.00 to +0.02) |
+| Paris4 7680 20230702185753 1 | 2 | 0.13 | 51% | 0.998 | 0.998 | 0.997 | 0.996 | -0.000 (-0.00 to +0.00) | -0.000 (-0.00 to +0.00) |
+| Paris4 15744 20231210121321 2 | 1 | 0.14 | 83% | 0.990 | 0.991 | 0.990 | 0.989 | -0.000 (-0.00 to +0.00) | -0.001 (-0.00 to +0.00) |
+| Paris4 9984 20231012184424 2 | 1 | 0.45 | 83% | 0.994 | 0.994 | 0.994 | 0.993 | +0.000 (-0.00 to +0.00) | +0.000 (-0.00 to +0.00) |
+| Paris4 15744 20230929220926 9 | 1 | 0.11 | 78% | 0.997 | 0.997 | 0.998 | 0.998 | +0.000 (-0.00 to +0.00) | +0.000 (-0.00 to +0.00) |
+| Paris4 15744 20231016151002 4 | 1 | 0.14 | 66% | 0.995 | 0.995 | 0.995 | 0.993 | +0.000 (-0.00 to +0.00) | -0.000 (-0.00 to +0.00) |
+| Paris4 15744 20231016151002 2 | 1 | 0.12 | 49% | 0.995 | 0.995 | 0.995 | 0.994 | +0.000 (-0.00 to +0.00) | +0.000 (-0.00 to +0.00) |
+| Paris4 13440 20231012184424 2 | 1 | 0.39 | 81% | 0.989 | 0.989 | 0.989 | 0.982 | +0.001 (-0.00 to +0.00) | -0.000 (-0.00 to +0.00) |
+| Paris4 15744 20231012184424 4 | 1 | 0.12 | 93% | 0.992 | 0.992 | 0.992 | 0.992 | +0.001 (+0.00 to +0.00) | +0.000 (-0.00 to +0.00) |
+| Paris4 15744 20231012184424 5 | 1 | 0.43 | 89% | 0.987 | 0.988 | 0.987 | 0.989 | +0.001 (-0.00 to +0.00) | -0.001 (-0.00 to +0.00) |
+| Paris4 15744 20231016151002 5 | 1 | 0.14 | 74% | 0.994 | 0.990 | 0.995 | 0.994 | +0.001 (-0.00 to +0.00) | +0.005 (+0.00 to +0.01) |
+| Paris4 15744 20230702185753 4 | 1 | 0.17 | 84% | 0.969 | 0.962 | 0.970 | 0.970 | +0.001 (-0.00 to +0.00) | +0.008 (-0.00 to +0.02) |
+| Paris4 9984 20231210121321 4 | 1 | 0.28 | 91% | 0.989 | 0.991 | 0.991 | 0.991 | +0.002 (-0.00 to +0.00) | +0.000 (-0.00 to +0.00) |
+| Paris4 15744 20230702185753 2 | 1 | 0.22 | 87% | 0.976 | 0.975 | 0.978 | 0.969 | +0.002 (-0.00 to +0.00) | +0.003 (-0.00 to +0.01) |
+| Paris4 13440 20231007101619 9 | 1 | 0.25 | 71% | 0.955 | 0.956 | 0.957 | 0.936 | +0.002 (-0.00 to +0.01) | +0.001 (-0.00 to +0.01) |
+| Paris4 13440 20231210121321 4 | 1 | 0.12 | 81% | 0.985 | 0.979 | 0.988 | 0.996 | +0.003 (-0.01 to +0.01) | +0.009 (+0.00 to +0.02) |
+| Paris4 15744 20231012184424 10 | 1 | 0.48 | 87% | 0.946 | 0.947 | 0.948 | 0.943 | +0.003 (-0.00 to +0.01) | +0.001 (-0.00 to +0.01) |
+| Paris4 13440 20231210121321 2 | 1 | 0.37 | 69% | 0.950 | 0.954 | 0.954 | 0.963 | +0.004 (-0.01 to +0.02) | -0.000 (-0.01 to +0.01) |
+| Paris4 9984 20231007101619 9 | 1 | 0.24 | 73% | 0.970 | 0.966 | 0.976 | 0.979 | +0.006 (+0.00 to +0.01) | +0.010 (+0.00 to +0.02) |
+| Paris4 7680 20231031143852 1 | 2 | 0.26 | 59% | 0.981 | 0.989 | 0.993 | 0.991 | +0.012 (+0.00 to +0.02) | +0.004 (+0.00 to +0.01) |
+| Paris4 17280 20230702185753 2 | 1 | 0.18 | 24% | 0.974 | 0.960 | 0.988 | 0.991 | +0.013 (+0.00 to +0.03) | +0.027 (+0.00 to +0.08) |
+| Paris4 9984 20231106155351 5 | 1 | 0.21 | 56% | 0.966 | 0.984 | 0.986 | 0.994 | +0.020 (+0.01 to +0.04) | +0.002 (+0.00 to +0.01) |
+| Paris4 9984 20231012184424 3 | 1 | 0.46 | 66% | 0.966 | 0.978 | 0.986 | 0.981 | +0.021 (+0.01 to +0.04) | +0.008 (+0.00 to +0.01) |
+| Paris4 10368 20231007101619 9 | 2 | 0.22 | 53% | 0.927 | 0.950 | 0.948 | 0.944 | +0.022 (+0.00 to +0.05) | -0.002 (-0.01 to +0.00) |
+| Paris4 10368 20231007101619 3 | 2 | 0.20 | 38% | 0.938 | 0.964 | 0.962 | 0.973 | +0.024 (+0.01 to +0.04) | -0.002 (-0.01 to +0.00) |
+| Paris4 10368 20231012184424 3 | 2 | 0.43 | 65% | 0.955 | 0.971 | 0.980 | 0.982 | +0.025 (+0.01 to +0.05) | +0.009 (-0.00 to +0.02) |
+| Paris4 7680 20231210121321 3 | 2 | 0.28 | 56% | 0.944 | 0.965 | 0.971 | 0.970 | +0.026 (+0.01 to +0.05) | +0.005 (+0.00 to +0.01) |
+| Paris4 9984 20231012184424 4 | 1 | 0.35 | 50% | 0.957 | 0.967 | 0.987 | 0.985 | +0.029 (+0.01 to +0.05) | +0.020 (+0.01 to +0.04) |
+| Paris4 10368 20231012184424 7 | 2 | 0.20 | 71% | 0.936 | 0.964 | 0.976 | 0.948 | +0.040 (-0.00 to +0.13) | +0.012 (-0.02 to +0.07) |
+| Paris4 10368 20231012184424 4 | 2 | 0.36 | 41% | 0.875 | 0.847 | 0.916 | 0.974 | +0.041 (+0.02 to +0.07) | +0.069 (+0.03 to +0.11) |
+| Paris4 7680 20231012184424 10 | 2 | 0.32 | 65% | 0.942 | 0.978 | 0.984 | 0.973 | +0.043 (+0.01 to +0.08) | +0.006 (-0.00 to +0.01) |
+| Paris4 13440 20230702185753 0 | 1 | 0.17 | 50% | 0.942 | 0.945 | 0.994 | 0.998 | +0.051 (+0.01 to +0.11) | +0.049 (+0.00 to +0.11) |
+| Paris4 13440 20231012184424 3 | 1 | 0.37 | 56% | 0.903 | 0.917 | 0.958 | 0.944 | +0.055 (+0.02 to +0.12) | +0.041 (+0.00 to +0.09) |
+| 0814 3584 20260226000000 0 | 1 | 0.30 | 22% | 0.655 | 0.603 | 0.727 | 0.947 | +0.072 (+0.02 to +0.13) | +0.124 (+0.05 to +0.21) |
+| Paris4 17280 20231210121321 5 | 1 | 0.20 | 31% | 0.898 | 0.894 | 0.982 | 0.976 | +0.083 (+0.04 to +0.14) | +0.087 (+0.05 to +0.14) |
+| Paris4 17280 20230702185753 3 | 1 | 0.27 | 16% | 0.860 | 0.926 | 0.996 | 0.996 | +0.136 (+0.07 to +0.21) | +0.071 (+0.03 to +0.12) |
+| Paris4 17280 20231016151002 3 | 1 | 0.16 | 24% | 0.828 | 0.804 | 0.984 | 0.980 | +0.156 (+0.09 to +0.23) | +0.180 (+0.11 to +0.26) |
+| 0841 14464 20260221022814 1 | 1 | 0.26 | 14% | 0.619 | 0.611 | 0.783 | 0.857 | +0.164 (+0.07 to +0.26) | +0.173 (+0.08 to +0.27) |
+| Paris4 17280 20231210121321 2 | 1 | 0.35 | 21% | 0.767 | 0.765 | 0.939 | 0.951 | +0.171 (+0.12 to +0.22) | +0.174 (+0.12 to +0.23) |
+| Paris4 7680 20231031143852 2 | 2 | 0.14 | 28% | 0.797 | 0.788 | 0.990 | 0.995 | +0.193 (+0.06 to +0.35) | +0.202 (+0.06 to +0.36) |
+| Paris4 10368 20231012184424 8 | 2 | 0.41 | 56% | 0.727 | 0.798 | 0.963 | 0.941 | +0.236 (+0.13 to +0.36) | +0.166 (+0.07 to +0.27) |
+| Paris4 17280 20231210121321 4 | 1 | 0.25 | 34% | 0.742 | 0.712 | 0.993 | 0.993 | +0.251 (+0.15 to +0.37) | +0.281 (+0.17 to +0.40) |
+| Paris4 17280 20231016151002 4 | 1 | 0.34 | 25% | 0.669 | 0.734 | 0.986 | 0.990 | +0.317 (+0.23 to +0.41) | +0.253 (+0.17 to +0.34) |
+| Paris4 17280 20231210121321 3 | 1 | 0.23 | 36% | 0.661 | 0.676 | 0.982 | 0.986 | +0.321 (+0.20 to +0.45) | +0.306 (+0.19 to +0.44) |
+
+</details>
+
+## Added or changed after the protocol was written
+
+- The second round, for the reason given above, declared before it was read.
+- The split at one half, the rows without band 17280, the check one turn further in and out, and the check for holes were thought of after the first scores were seen. They explain the result and are not part of the test.
+- The program keeps every page of every mesh in a file of its own, so that a stopped run goes on. No rule, page or score changed with it.
+
+## To repeat
+
+```bash
+pip install -r ../requirements.txt -r ../ink/requirements.txt
+bash bench/reading.sh PHercParis4 17280          # meshes and ink maps of one band; the eight bands are in bench/reading_pages.json
+python bench/reading.py table                    # all tables; --round 1 or 2 for one round
+python bench/reading.py figure --band PHercParis4:17280 --png reading.jpg
+```
+
+From the folder `restack/`. No graphics card. One band took 2 to 3 hours on a shared machine with 4 cores.
