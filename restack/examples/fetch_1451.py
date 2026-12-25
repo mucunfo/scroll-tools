@@ -33,5 +33,6 @@ if __name__ == '__main__':
     L = json.loads(get(HF + 'api/buckets/scrollprize/datasets/tree/spiral/PHerc1451/fibers')); L = [x['path'] for x in (L if isinstance(L, list) else L['entries']) if x['path'].endswith('.json')]; os.makedirs(f'{o}/fibres', exist_ok=True)
     for p in L:
         f = f'{o}/fibres/{p.split("/")[-1]}'
-        if not os.path.isfile(f): b = get(HF + 'buckets/scrollprize/datasets/resolve/' + urllib.parse.quote(p)); open(f, 'wb').write(b); time.sleep(.3)
+        if not os.path.isfile(f): b = get(HF + 'buckets/scrollprize/datasets/resolve/' + urllib.parse.quote(p)); open(f + '.part', 'wb').write(b); os.replace(f + '.part', f); time.sleep(.3)
+    open(f'{o}/complete', 'w').close()
     print(f'{len(L)} fibres, fits for slices {", ".join(f"{z}..{z + 384}" for z in AFFINE)} in {o}')
