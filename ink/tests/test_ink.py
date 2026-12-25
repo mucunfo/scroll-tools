@@ -16,6 +16,7 @@ import flatten
 import ink
 import models
 import net
+import overlay
 import rows
 import score
 import sheet as sheets
@@ -25,17 +26,17 @@ from vol import Volume
 CENTRE = 80.0
 
 
-def write_volume(path, a, chunk=32):
+def write_volume(path, a, chunk=32, level=0):
     meta = dict(zarr_format=2, shape=list(a.shape), chunks=[chunk] * 3, dtype='|u1', compressor=None, fill_value=0)
     meta.update(order='C', filters=None, dimension_separator='/')
-    os.makedirs(f'{path}/0')
-    with open(f'{path}/0/.zarray', 'w') as f:
+    os.makedirs(f'{path}/{level}')
+    with open(f'{path}/{level}/.zarray', 'w') as f:
         json.dump(meta, f)
     for index in np.ndindex(*[-(-n // chunk) for n in a.shape]):
         part = a[tuple(slice(k * chunk, (k + 1) * chunk) for k in index)]
         full = np.zeros((chunk,) * 3, np.uint8)
         full[tuple(slice(0, n) for n in part.shape)] = part
-        name = f'{path}/0/' + '/'.join(map(str, index))
+        name = f'{path}/{level}/' + '/'.join(map(str, index))
         os.makedirs(os.path.dirname(name), exist_ok=True)
         with open(name, 'wb') as f:
             f.write(full.tobytes())
@@ -366,3 +367,42 @@ def test_sheet_outside_the_scan_is_refused(tmp_path, run):
     sheets.save(tmp_path / 'b.tifxyz', rolled().scaled(4.0), 'b')
     with pytest.raises(ValueError, match='mesh-level'):
         run('read', tmp_path / 'b.tifxyz', tmp_path / 'o')
+
+
+# ---------------------------------------------------------------- ink back in the scan
+@pytest.mark.parametrize('level', (0, 1))
+def test_overlay_puts_the_ink_on_the_papyrus(tmp_path, level):
+    """a page with ink on its left half: that half, and nothing else, lights up in the volume, at the voxel it came from"""
+    import tifffile
+
+    for k in range(level + 3):
+        shape = [-(-n * 2**level // 2**k) for n in (170, 160, 161)]
+        write_volume(tmp_path / 'scan', np.zeros(shape, np.uint8), 32, k)
+    sheet, folder = rolled(), tmp_path / 'o/a'
+    os.makedirs(folder)
+    sheets.save(folder / 'a.tifxyz', sheet.scaled(2.0**level), 'a')
+    page = np.zeros(sheets.page_size(sheet), np.uint8)
+    page[:] = 1
+    page[:, : page.shape[1] // 2] = 200
+    tifffile.imwrite(folder / 'a_ink.tif', page)
+    (folder / 'report.json').write_text(json.dumps(dict(sheet='a', volume=str(tmp_path / 'scan'), level=level, um=9.4)))
+    overlay.build([str(folder)], str(tmp_path / 'ink.zarr'), thick=2)
+
+    volume = Volume(tmp_path / 'ink.zarr', level)
+    assert volume.shape == Volume(tmp_path / 'scan', level).shape
+    a = volume.box((0, 0, 0), volume.shape)
+    # sampled along the sheet it gives the page back; 6 voxels off the sheet there is nothing
+    stack, mask = sheets.render(sheet, volume, half=6)
+    mask[:, page.shape[1] // 2 - 4 : page.shape[1] // 2 + 4] = False  # the step between the halves is blurred by a voxel
+    edge = np.zeros_like(mask)
+    edge[8:-8, 8:-8] = True
+    mask &= edge
+    assert np.abs(stack[6][mask].astype(int) - page[mask]).max() <= 1
+    assert not stack[0][mask].any() and not stack[12][mask].any()
+    # the coarse level keeps the ink: the largest of eight voxels
+    b = Volume(tmp_path / 'ink.zarr', level + 1).box((0, 0, 0), [-(-n // 2) for n in a.shape])
+    z, y, x = np.nonzero(a == 200)
+    assert len(z) and (b[z // 2, y // 2, x // 2] == 200).all()
+    attrs = json.loads((tmp_path / 'ink.zarr/.zattrs').read_text())['multiscales'][0]['datasets']
+    assert [d['path'] for d in attrs] == [str(k) for k in range(level, level + 3)]
+    assert attrs[0]['coordinateTransformations'][0]['scale'] == [2.0**level] * 3
