@@ -216,4 +216,4 @@ python bench/reading.py table                    # all tables; --round 1 or 2 fo
 python bench/reading.py figure --band PHercParis4:17280 --png reading.jpg
 ```
 
-From the folder `restack/`. No graphics card. One band took 2 to 3 hours on a shared machine with 4 cores.
+From the folder `restack/`. No graphics card. One band took 2 to 3 hours on a shared machine with 4 cores. Repeated with this command in a fresh clone for PHerc0814, with the numbers and meshes solved again from blocks already cut: each of the five AUC came out within 0.001.
