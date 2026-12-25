@@ -19,7 +19,7 @@ Bottom row: the typical page, where the fit was already good and nothing changes
 - Without that band the pages still read better than on the fit, but an advantage over the snap is not proven. On the two other scrolls the four pages go both ways.
 - Some points that were right end up wrong: 6% to 15% on PHercParis4, 26% on PHerc0814, about half or more on the two other scrolls. A fit no better than chance needs a new fit, not this.
 
-**Ready to download:** the repaired mesh of PHerc0814, 82 turns as `tifxyz`, is `restack-PHerc0814.zip` (111 MB, CC BY-NC 4.0) on the [releases page](https://github.com/mucunfo/scroll-tools/releases).
+**Ready to use:** the repaired mesh of PHerc0814, 82 turns as `tifxyz`, is in this repository: [`ready/PHerc0814`](ready/PHerc0814) (48 MB, CC BY-NC 4.0).
 It is better than the fit, not finished: more than half of the reference points are still off their turn, and the one page we read on this scroll is still far from readable (AUC 0.66 before, 0.73 after, 0.95 on the published segment).
 
 ## Use it
