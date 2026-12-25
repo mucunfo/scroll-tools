@@ -35,3 +35,13 @@ blocks of 1024 voxels, the same draws for every score, so that differences have 
 
 Added at 18:30 UTC, seen on the tuning pages, test scrolls still not scored: on PHercParis4 the best "front" windows without a label are full of clear letters that nobody labelled. Published labels cover parts of a page. So front windows of
 the pages with published labels (PHercParis4, PHerc0009B, PHerc0500P2) and of PHerc0139 do not count as "without writing" while tuning. The same will be true of some windows of PHerc0841; *back* is the clean comparison there.
+
+## Frozen on 25 December, 18:50 UTC, test scrolls still not scored
+
+Tried on the tuning scrolls, each time with the scored scroll left out of the training: a small convolutional network that looks for letters in the ink map (35 thousand weights; four ways to turn its map into one number), trees on
+hand-made cues (size, width of the stroke, elongation, holes, strokes along or across the fibres, contrast, ink on the other side, neighbours in the same row), and sums of them with the score of today. That is nine scores for one choice.
+
+1. **The score to test:** log-odds of the mean of the 40 highest values of the letter network + 0.8 x score of today. Network: two seeds, 2000 steps, trained on all tuning scrolls that were read.
+2. **The same, trained on labels that may be passed on** (herculaneum-strips, MIT: PHerc0814 and PHerc0139). Only this one could be shipped.
+
+Only number 1 decides whether something won. Everything else is reported as a second look.
