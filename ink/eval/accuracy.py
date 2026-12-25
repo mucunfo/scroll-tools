@@ -9,6 +9,7 @@ Every window of windows.json is read once with `ink.py read`; its flattened laye
 """
 
 import argparse
+import functools
 import json
 import os
 import resource
@@ -117,9 +118,19 @@ def where_letters_cannot_be(window, page, layers, seen, report, o, need, folder)
     step = min(round(75 / um), middle - HALF)  # the kept layers reach 8 voxels further than the network looks
     read = lambda stack, mask, centre, back=False: read_ink([net], stack, mask, centre, 0.25, back, need)
 
-    def neighbour(side):
+    @functools.cache
+    def windings():
         volume = Volume(window['volume'], level, hold=hold)
-        offset, _ = controls.next_winding(page, volume, um, side)
+        return volume, controls.look_across(page, volume, um)
+
+    def neighbour(side):
+        volume, seen = windings()
+        offset, _ = controls.next_winding(page, volume, um, side, seen=seen)
+        return read(*sheets.render(page, volume, HALF, offset), HALF)
+
+    def between(side):
+        volume, seen = windings()
+        offset = np.full(page.valid.shape, side * controls.half_winding(seen[-1]), np.float32)
         return read(*sheets.render(page, volume, HALF, offset), HALF)
 
     makers = {
@@ -127,6 +138,8 @@ def where_letters_cannot_be(window, page, layers, seen, report, o, need, folder)
         '75 um further in': lambda: read(layers, seen, middle + step),
         '75 um further out': lambda: read(layers, seen, middle - step),
         'shuffled papyrus': lambda: read(*controls.shuffle(layers, seen, um), middle),
+        'half a winding in': lambda: between(1),
+        'half a winding out': lambda: between(-1),
         'next winding in': lambda: neighbour(1),
         'next winding out': lambda: neighbour(-1),
     }

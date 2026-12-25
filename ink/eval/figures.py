@@ -49,6 +49,8 @@ def controls(o):
         '75 um further in',
         '75 um further out',
         'shuffled papyrus',
+        'half a winding in',
+        'half a winding out',
         'next winding in',
         'next winding out',
     )

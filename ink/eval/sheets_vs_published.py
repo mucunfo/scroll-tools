@@ -125,6 +125,7 @@ def sides(o):
     paths, traced = [paths[i] for i in kept], [traced[i] for i in kept]
     volume = Volume(o.volume or about['volume'], about['level'], cache_mb=500)
     count = dict(right=0, wrong=0, open=0, no_reference=0)
+    alone = dict(right=0, wrong=0, open=0, open_with_right_guess=0)
     lines = []
     for path, sheet, side in zip(paths, traced, face.decide(traced, about['um'], volume)):
         place, normal = face.samples(sheet, 12)
@@ -135,9 +136,14 @@ def sides(o):
         verdict = verdict if abs(agree) > 0.5 else 'no_reference'
         count[verdict] += 1
         lines.append(dict(sheet=os.path.basename(path), verdict=verdict, evidence=side.evidence))
+        if verdict != 'no_reference':  # and what it would have been without its neighbours
+            single = face.decide([sheet], about['um'], volume)[0]
+            same = (agree > 0) == single.front
+            alone['open' if not single.decided else 'right' if same else 'wrong'] += 1
+            alone['open_with_right_guess'] += same and not single.decided
     with open(f'{folder}/sides.json', 'w') as f:
-        json.dump(dict(count=count, sheets=lines), f, indent=1)
-    print(o.block, count, lines[0]['evidence'] if lines else '')
+        json.dump(dict(count=count, alone=alone, sheets=lines), f, indent=1)
+    print(o.block, count, 'each sheet alone:', alone, lines[0]['evidence'] if lines else '')
 
 
 def correlation(a, b):

@@ -10,6 +10,7 @@ Run from the folder `ink/`. Everything is read from public addresses and kept un
 | Same page, other runtimes | `python eval/accuracy.py --windows 0841-w00 --models rectina-m6 --tile 256 --overlap 0.25`, then with `--precision f32`, then with `ONEDNN_MAX_CPU_ISA=AVX2` in front, then with `--models rectina-m6-int8.onnx` (from [vesuvius-lite-onnx](https://huggingface.co/archie-fox/vesuvius-lite-onnx), needs `pip install onnxruntime`) |
 | Is a sheet traced on a processor good enough to read? | for each block: `python ../sheets/bench/crop.py BLOCK`, trace it with `python ../sheets/sheets.py ...`, then `python eval/sheets_vs_published.py cut BLOCK --sheets FOLDER` and `... read BLOCK`; at the end `... compare BLOCK BLOCK ...` |
 | Which side is written? | `python eval/sheets_vs_published.py sides BLOCK` for the traced sheets, then `python eval/sides.py axis`, `... groups`, `... single` |
+| Distance between windings, ink of the neighbours in the controls | unzip `*_tifxyz_labels.zip` of [herculaneum-strips](https://huggingface.co/datasets/GreenTomato5/herculaneum-strips), then `python eval/neighbours.py spacing FOLDER`, `... leak FOLDER`, `... table` |
 | Order of the layers | `python eval/layers.py` (after `accuracy.py`) |
 | Cost | the reports of the runs above (`cpu_s`, `cpu_s_cm2`, `wall_s`); peak memory with `/usr/bin/time -v` |
 | The first picture of the README | `python eval/two_sides.py run 1447-w058-0 P4-155351 0139-w035 0841-w00`, then `python eval/two_sides.py draw FILE.jpg 1447-w058-0 P4-155351 0139-w035 --width 460 --side 860` |
