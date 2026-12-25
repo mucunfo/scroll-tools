@@ -70,6 +70,10 @@ class Pipeline(unittest.TestCase):
         """three bands; the fit is wrong in the upper ones only"""
         bad, _ = self.go(lambda p, z: .3 * np.sin(2 * np.pi * p) * (z > 60), nz=352, extra=('--band', '160', '--overlap', '64')); self.assertLess(bad, .05); r = self.report; self.assertEqual(len(r['bands']), 3); self.assertLess(r['seam_nodes_on_two_sheets'], .02); self.assertLess(r['jumps']['at_seams'], .02)
 
+    def test_a_mistake_does_not_climb(self):
+        """the lowest 130 of 352 slices ride one whole turn off, and are sure of it; the bands above are right and must stay where they are"""
+        bad, _ = self.go(lambda p, z: 1. * (z < 130) + 0 * p, nz=352, extra=('--band', '160', '--overlap', '64')); self.assertLess(bad, .38)
+
 
 class Use(unittest.TestCase):
     """what goes wrong at the command line must say so"""

@@ -6,6 +6,7 @@ from . import core as C, fit as F, io
 
 TEAR = 6.          # voxels: further apart than this, two bands put a node on different sheets
 EDGE = 16          # slices at the end of a band that are not used where the next band knows better
+SWEEPS = 3., 3., 30.          # after every band was solved alone: how hard neighbouring bands pull at each other's numbers, going up, down, up.  Handing numbers upwards only, and firmly, carries every mistake to the top
 
 
 def bands(z0, z1, h, ov, skip):
@@ -37,15 +38,50 @@ def plan(frame, vol, z0, z1, a):
     return out
 
 
-def solve_band(read, fit, z0, z1, o, prev=None, cache=None, mode='number', file=None):
+def solve_band(read, fit, z0, z1, o, votes=None, cache=None, mode='number', file=None):
     """-> pieces, numbers.  file: where the numbers are kept, so that another --mode or --refine does not solve again"""
     S = C.pieces(read, fit, z0, z1, o, cache=cache)
     if S is None: return None, None
     if file and os.path.isfile(file): d = np.load(file); R = {k: d[k] if d[k].ndim else d[k].item() for k in d.files}; C.log('  numbers solved before')
     else:
-        votes = C.carry(S, fit, prev) if prev else None; R = C.number(S, o, votes=votes); R['stable'] = C.stability(S, R, o, votes=votes); R = dict(K=R['K'].astype(np.int16), held=R['step'] > .5, **{k: R[k] for k in ('off', 'strain', 'stable', 'energy', 'steady', 'riding', 'moved')}, kept=-1. if R['kept'] is None else R['kept'])
+        v = votes(S) if votes else None; R = C.number(S, o, votes=v); R['stable'] = C.stability(S, R, o, votes=v and (*v[:2], v[2] / SWEEPS[-1])); R = dict(K=R['K'].astype(np.int16), held=R['step'] > .5, **{k: R[k] for k in ('off', 'strain', 'stable', 'energy', 'steady', 'riding', 'moved')}, kept=-1. if R['kept'] is None else R['kept'])
         if file: np.savez(file + '.tmp.npz', **R); os.replace(file + '.tmp.npz', file)
-    return S, C.local(S, R) if mode == 'local' else R
+    return S, dict(C.local(S, R) if mode == 'local' else R, number=R['K'])
+
+
+def ends(S, K, p, q, overlap):
+    """numbered papyrus that a band shares with the band below (a) and above (b)"""
+    if S is None: return {}
+    z = S['c'][:, 0]; return {f'{s}_{k}': v[m] for s, m in (('a', z < p + overlap), ('b', z > q - overlap)) for k, v in (('c', S['c']), ('n', S['n']), ('K', K.astype(np.int16)))}
+
+
+def votes_of(fit, below, above, weight):
+    """-> function(S): what the bands below and above say about the papyrus they share with this one"""
+    def f(S):
+        v = []
+        for file, s in ((below, 'b'), (above, 'a')):
+            d = np.load(file) if file else {}
+            if s + '_c' in d and len(d[s + '_c']): v.append(C.carry(S, fit, {k: d[f'{s}_{k}'] for k in 'cnK'}, weight))
+        return tuple(np.concatenate(x) for x in zip(*v)) if v else None
+    return f
+
+
+def agree(frame, vol, chain, a, o, blocks):
+    """numbers of a chain of bands: each band alone, then up and down the scroll with a growing pull between neighbours -> files with the shared papyrus of every band"""
+    name = lambda i, s: f'{blocks}/ends_{chain[i][0]}_{chain[i][1]}_{key(o, chain, a.overlap, SWEEPS[:s])}.npz'; n = len(chain); last = len(SWEEPS) - 1
+    done = max((s for s in range(last + 1) if all(os.path.isfile(name(i, s)) for i in range(n))), default=-1)
+    for s in range(done + 1, last + 1):
+        C.log(f'pass {s + 1} of {last + 1} over {n} bands: ' + (f'neighbours pull with {SWEEPS[s - 1]:g}' if s else 'every band alone'))
+        for i in range(n) if s % 2 else range(n)[::-1]:
+            f = name(i, s)
+            if os.path.isfile(f): continue
+            now = lambda j: None if not s or not 0 <= j < n else next(x for x in (name(j, s), name(j, s - 1)) if os.path.isfile(x)); p, q = chain[i]; fit = F.load(frame, p, q); S = C.pieces(vol.read, fit, p, q, o, cache=blocks); K = None
+            if S is not None: C.log(f'  z {p}..{q}'); K = C.number(S, o, votes=votes_of(fit, now(i - 1), now(i + 1), SWEEPS[s - 1])(S) if s else None)['K']
+            np.savez(f + '.tmp.npz', **ends(S, K, p, q, a.overlap)); os.replace(f + '.tmp.npz', f)
+        if s:
+            for i in range(n):
+                if os.path.isfile(name(i, s - 1)): os.remove(name(i, s - 1))
+    return [name(i, last) for i in range(n)]
 
 
 def key(*v): return hashlib.sha1(json.dumps(v, sort_keys=True, default=str).encode()).hexdigest()[:12]
@@ -56,14 +92,14 @@ def folder(work, frame, vol, o=C.DEFAULT):
     f = f'{work}/{key(C.VERSION, frame.digest(), vol.path, vol.shape, {k: o[k] for k in C.BLOCK})}'; os.makedirs(f, exist_ok=True); return f
 
 
-def one_band(frame, vol, p, q, prev, a, o, blocks, numbers, file):
+def one_band(frame, vol, p, q, near, a, o, blocks, numbers, file):
     """solve one band and leave it on disk: valid nodes only"""
-    t = time.time(); fit = F.load(frame, p, q); S, R = solve_band(vol.read, fit, p, q, o, prev, blocks, a.mode, numbers); D, parts = {}, []; info = dict(z=[p, q], nodes=len(fit['pos']))
+    t = time.time(); fit = F.load(frame, p, q); S, R = solve_band(vol.read, fit, p, q, o, votes_of(fit, *near, SWEEPS[-1]) if near else None, blocks, a.mode, numbers); D, parts = {}, []; info = dict(z=[p, q], nodes=len(fit['pos']))
     if S is not None:
         pieces = len(S['tile']); S = {k: S[k] for k in ('c', 'n', 'area', 'node')}; G = C.seat(S, R, fit, refine=a.refine, offset=a.offset); C.confidence(G, S, R, fit)
         for g, h in zip(fit['grids'], G):
             ok = h['ok']; i = len(parts); parts.append(dict(w=g['w'], folder=g['folder'], r0=int(g['r0']), c0=int(g['c0']), core=[int(x) for x in g['core']] if 'core' in g else None, f=int(h['f']), shape=ok.shape)); D.update({f'{i}_ok': np.packbits(ok), f'{i}_z0': h['P0'][ok][:, 2], **{f'{i}_{k}': h[k][ok] for k in ('P', 'conf', 'shift', 'state')}})
-        k = S['c'][:, 0] > q - a.overlap; D.update(prev_c=S['c'][k], prev_n=S['n'][k], prev_K=R['K'][k].astype(np.int16)); info.update(pieces=pieces, energy=R['energy'].tolist(), fit_keeps_one_number=R['steady'], fit_rides_on=R['riding'], moved=R['moved'], kept_from_band_below=None if R['kept'] < 0 else R['kept'])
+        D.update(ends(S, R['number'], p, q, a.overlap)); info.update(pieces=pieces, energy=R['energy'].tolist(), fit_keeps_one_number=R['steady'], fit_rides_on=R['riding'], moved=R['moved'], agrees_with_neighbours=None if R['kept'] < 0 else R['kept'])
     info['seconds'] = round(time.time() - t, 1); np.savez(file + '.tmp.npz', info=json.dumps(dict(info=info, parts=parts)), **D); os.replace(file + '.tmp.npz', file)
 
 
@@ -72,15 +108,14 @@ def main(a):
     z0, z1 = a.z or (int(frame.z[0]), int(frame.z[1]) + 1); B = plan(frame, vol, z0, z1, a); C.log(f'{len(frame.grids)} grid(s), slices {z0}..{z1}, {len(B)} band(s); hand {frame.hand:+.0f}, {"given" if a.hand else "from the fit"} ({frame.note})')
     os.makedirs(a.out, exist_ok=True); tmp = None if a.work else f'{a.out}/.parts'
     if tmp: shutil.rmtree(tmp, ignore_errors=True)          # left behind by a run that was stopped
-    blocks = folder(a.work or tmp, frame, vol, o); files, chain = [], []
-    for i, (p, q, fresh) in enumerate(B):
-        chain = [(p, q)] if fresh else chain + [(p, q)]; f = f'{blocks}/band_{p}_{q}_{key(o, chain, a.mode, a.refine, a.offset, a.overlap)}.npz'; C.log(f'band {i + 1}/{len(B)}, z {p}..{q}' + (': finished before' if os.path.isfile(f) else ''))
-        if not os.path.isfile(f):
-            prev = None
-            if not fresh:
-                d = np.load(files[-1]); prev = {k: d['prev_' + k] for k in 'cnK'} if 'prev_c' in d.files else None
-            one_band(frame, vol, p, q, prev, a, o, blocks if a.work else None, f'{blocks}/numbers_{p}_{q}_{key(o, chain, a.overlap, None if fresh else a.mode)}.npz' if a.work else None, f); del prev
-        files.append(f)
+    blocks = folder(a.work or tmp, frame, vol, o); files, chains = [], []
+    for p, q, fresh in B: chains += [[]] if fresh else []; chains[-1].append((p, q))
+    for chain in chains:
+        kept = lambda p, q: f'{blocks}/band_{p}_{q}_{key(o, chain, SWEEPS, a.mode, a.refine, a.offset, a.overlap)}.npz'; near = agree(frame, vol, chain, a, o, blocks) if len(chain) > 1 and not all(os.path.isfile(kept(*c)) for c in chain) else None
+        for i, (p, q) in enumerate(chain):
+            f = kept(p, q); C.log(f'band {len(files) + 1}/{len(B)}, z {p}..{q}' + (': finished before' if os.path.isfile(f) else ''))
+            if not os.path.isfile(f): one_band(frame, vol, p, q, near and (files[-1] if i else None, near[i + 1] if i + 1 < len(chain) else None), a, o, blocks, f'{blocks}/numbers_{p}_{q}_{key(o, chain, SWEEPS, a.overlap)}.npz', f)
+            files.append(f)
     rep = write_all(frame, B, files, a); infos = [json.loads(str(np.load(f)['info']))['info'] for f in files]
     if tmp: shutil.rmtree(tmp)
     rep = dict(slices=[z0, z1], hand=frame.hand, hand_from='--hand' if a.hand else frame.note, bands=infos, **rep, seconds=round(time.time() - t0, 1), processor_seconds=round(time.process_time(), 1), peak_memory_gb=round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6, 2), options=o); json.dump(rep, open(f'{a.out}/report.json', 'w'), indent=1); C.log(f'done in {time.time() - t0:.0f} s, {rep["peak_memory_gb"]} GB -> {a.out}')

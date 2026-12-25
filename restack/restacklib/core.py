@@ -97,7 +97,7 @@ def steady(S, o=DEFAULT):
 
 
 def number(S, o=DEFAULT, use=None, votes=None, verbose=True):
-    """winding of every surfel, integer gauge K (psi = K + angle/2pi).  use: mask over pieces; votes: (piece, W, weight) from outside, e.g. the band below"""
+    """winding of every surfel, integer gauge K (psi = K + angle/2pi).  use: mask over pieces; votes: (piece, W, weight) from outside, e.g. the bands next to this one"""
     m = len(S['tile']); node, jump = S['node'], S['jump'].astype(np.float32); area = S['area'] / 60.; off = usual_offset(S); T0, rides = trust(S, off, o); keeps, share = steady(S, o); T = T0 * np.clip((keeps - o['steady']) / .15, 0, 1)[node]; k = np.ones(len(node), bool) if use is None else use[node]
     sn, sv, sw = node[k], (S['phase'] - jump)[k], (o['prior'] * area * (1 + o['trust'] * T))[k]
     if votes is not None: assert (votes[2] >= 0).all(); sn, sv, sw = np.r_[sn, votes[0]], np.r_[sv, votes[1]], np.r_[sw, votes[2]]
@@ -113,7 +113,7 @@ def number(S, o=DEFAULT, use=None, votes=None, verbose=True):
     d = W[y] - W[x]; bad = lo * np.maximum(0, t - d) + hi * np.maximum(0, d - t2); tot = np.bincount(x, lo + hi, m) + np.bincount(y, lo + hi, m); strain = (np.bincount(x, bad, m) + np.bincount(y, bad, m)) / np.maximum(tot, 1e-6); K = W[node] + jump.astype(int)
     riding, moved = (round(float(np.average(v, weights=area[k])), 3) for v in (rides[k], np.abs(K[k] - S['phase'][k]) > .75)); kept = None if votes is None else round(float((np.abs(W[votes[0]] - votes[1]) < .5).mean()), 3)
     if verbose: log(f'  the fit rides on {100 * riding:.0f}% of the papyrus (offset {off:.2f}) and keeps one number along {100 * share:.0f}% of the long pieces')
-    if verbose: log(f'  {m if use is None else use.sum()} pieces, {len(x)} relations, {cuts} cuts, {time.time() - tt:.1f} s; energy {en[0]:.0f} -> {en[1]:.0f}; {100 * moved:.0f}% of the papyrus is on another turn than the fit says' + ('' if kept is None else f'; {100 * kept:.0f}% of what the band below has seen keeps its number'))
+    if verbose: log(f'  {m if use is None else use.sum()} pieces, {len(x)} relations, {cuts} cuts, {time.time() - tt:.1f} s; energy {en[0]:.0f} -> {en[1]:.0f}; {100 * moved:.0f}% of the papyrus is on another turn than the fit says' + ('' if kept is None else f'; {100 * kept:.0f}% of the papyrus shared with other bands has the number they gave it'))
     return dict(K=K, W=W, off=off, trust=T, step=T0, rides=rides, strain=strain, energy=en, keeps=keeps, steady=round(share, 3), riding=riding, moved=moved, kept=kept)
 
 
@@ -130,8 +130,8 @@ def stability(S, R, o=DEFAULT, n=4, use=None, votes=None, seed=0):
     return a / n
 
 
-def carry(S, fit, prev, weight=1000.):
-    """votes for this band from the numbered surfels of the band below, on the papyrus both have seen: heavy enough to hold, or the mesh would tear at the seam"""
+def carry(S, fit, prev, weight):
+    """votes for this band from the numbered surfels of a neighbouring band, on the papyrus both have seen"""
     t = cKDTree(prev['c']); lo, hi = prev['c'][:, 0].min() - 8, prev['c'][:, 0].max() + 8; i = np.flatnonzero((S['c'][:, 0] > lo) & (S['c'][:, 0] < hi)); d, j = t.query(S['c'][i], distance_upper_bound=12., workers=2); k = np.isfinite(d); i, j = i[k], j[k]
     na, nb, d = S['n'][i] / 127., prev['n'][j] / 127., S['c'][i] - prev['c'][j]; q = ((na * nb).sum(1) > .85) & (np.abs((d * nb).sum(1)) < 2) & (np.abs((d * na).sum(1)) < 2); i, j = i[q], j[q]
     return S['node'][i], (prev['K'][j] - np.rint(F.angle(fit, S['c'][i]) - F.angle(fit, prev['c'][j])) - S['jump'][i]).astype(np.float32), (weight * S['area'][i] / 60.).astype(np.float32)
