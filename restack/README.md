@@ -8,30 +8,32 @@ A spiral fit unrolls a whole scroll at once. In places its turns slip: they leav
 *The same page on four meshes. Top: papyrus fibres. Middle: the ink a published model sees there, with the published label as an orange line. This is the labelled band where the fit is worst, and in it the page of median gain, not the best one.
 Bottom row: the typical page, where the fit was already good and nothing changes.*
 
-| | spiral fit | each point to the nearest sheet (*snap*) | **restack** |
+| | spiral fit | each point to the nearest sheet (*snap*, [our own version](#what-we-compared-with)) | **restack** |
 |---|---|---|---|
 | **Does the page read better?** 59 pages of three scrolls, ink against published labels, mean AUC | 0.918 | 0.922 | **0.958** |
-| **Is the mesh on the right sheet?** PHerc0814 from end to end, share of 1.3 million reference points on their own turn ([a tuned result](#a-whole-scroll)) | 20.6% | 33.9% | **46.3%** |
+| **Is the mesh on the right sheet?** The whole published fit of PHerc0814, 82 turns, 1,167 cm², share of 1.3 million reference points on their own turn ([a tuned result](#a-whole-published-fit)) | 20.6% | 33.9% | **46.3%** |
 
 **Where it does not win**
 
 - On most pages nothing changes: 23 of the 59 read better, 2 read worse, 34 stay the same. One band of PHercParis4, the one in the picture, gives most of the gain.
 - Without that band the pages still read better than on the fit, but an advantage over the snap is not proven. On the two other scrolls the four pages go both ways.
-- Some points that were right end up wrong: 6% to 15% on PHercParis4, more on poor fits. A fit no better than chance needs a new fit, not this.
+- Some points that were right end up wrong: 6% to 15% on PHercParis4, 26% on PHerc0814, about half or more on the two other scrolls. A fit no better than chance needs a new fit, not this.
 
 **Ready to download:** the repaired mesh of PHerc0814, 82 turns as `tifxyz`, is `restack-PHerc0814.zip` (111 MB, CC BY-NC 4.0) on the [releases page](https://github.com/mucunfo/scroll-tools/releases).
+It is better than the fit, not finished: more than half of the reference points are still off their turn, and the one page we read on this scroll is still far from readable (AUC 0.66 before, 0.73 after, 0.95 on the published segment).
 
 ## Use it
 
 ```bash
+git clone https://github.com/mucunfo/scroll-tools && cd scroll-tools/restack
 pip install numpy scipy numcodecs tifffile imagecodecs      # plus make and g++; the C++ part builds itself on the first run
-python restack.py --fit FIT --pred SURFACE_PREDICTION.zarr --out OUT --work WORK                  # the whole scroll
+python restack.py --fit FIT --pred SURFACE_PREDICTION.zarr --out OUT --work WORK                  # the whole fit
 python restack.py --fit FIT --pred SURFACE_PREDICTION.zarr --out OUT --work WORK --z 4480 4864    # some slices
 ```
 
 - **In:** a folder of `tifxyz` (one per 360-degree turn, or the whole spiral in one grid plus `--umbilicus`) and the published surface
   prediction (`surface-m7`), from disk, `https://` or `s3://`.
-- **Out:** the same `tifxyz` layout, repaired; how stable each decision was; a map and a table of what changed turn.
+- **Out:** the same `tifxyz` layout, repaired; how stable each decision was; a map and a table of what changed turn. The official renderer, `vc_render_tifxyz`, drew a whole turn of PHerc0814 from it as it is; we have not opened it in the window of VC3D.
 - Two threads of a processor. With `--work DIR` a stopped run goes on from the finished blocks and bands. A first run that downloads its own data is under [Try it](#try-it); read [Before you run it](#before-you-run-it) for your own fit.
 - **Cost, measured on a shared 4-core machine:** PHerc0814, 384 slices: 12 minutes from nothing, downloads included, 1.7 GB of memory. PHercParis4, 384 slices with its 113,825 columns: 30 minutes once the blocks are read, 3.1 GB. Peak memory depends on the
   cross-section, not on the height. `--work` takes 0.1 GB of disk per band on PHerc0814 and about 0.7 GB on PHercParis4; without it the same space is used inside `--out` until the run ends.
@@ -43,9 +45,11 @@ The same pages were rendered on every mesh, read by the same ink model and compa
 | pages | number | spiral fit | snap | **restack** | restack - fit (95%) | restack - snap (95%) | better / worse / same than the fit |
 |---|---|---|---|---|---|---|---|
 | **all**, 15.1 cm² | 59 | 0.918 | 0.922 | **0.958** | +0.040 (+0.012 to +0.073) | +0.035 (+0.008 to +0.070) | 23 / 2 / 34 |
-| where the fit held less than half of the page | 17 | 0.822 | 0.823 | **0.939** | +0.117 (+0.050 to +0.166) | +0.116 (+0.048 to +0.167) | 14 / 1 / 2 |
-| where it held half or more | 42 | 0.957 | 0.963 | **0.965** | +0.008 (-0.006 to +0.025) | +0.003 (-0.010 to +0.014) | 9 / 1 / 32 |
-| all but the band in the picture | 51 | 0.937 | 0.940 | **0.954** | +0.017 (+0.002 to +0.034) | +0.014 (-0.001 to +0.030) | 16 / 2 / 33 |
+| where the fit held less than half of the page ¹ | 17 | 0.822 | 0.823 | **0.939** | +0.117 (+0.050 to +0.166) | +0.116 (+0.048 to +0.167) | 14 / 1 / 2 |
+| where it held half or more ¹ | 42 | 0.957 | 0.963 | **0.965** | +0.008 (-0.006 to +0.025) | +0.003 (-0.010 to +0.014) | 9 / 1 / 32 |
+| all but the band in the picture ¹ | 51 | 0.937 | 0.940 | **0.954** | +0.017 (+0.002 to +0.034) | +0.014 (-0.001 to +0.030) | 16 / 2 / 33 |
+
+¹ We thought of these splits after seeing the scores. They explain the result; the test is the first row.
 
 - The published segments on which the labels were drawn, the ceiling, score 0.972. A second ink model gives the same picture (+0.037 over the fit, +0.032 over the snap).
 - The rules were committed before any ink map was made, and every page is reported. The first 45 pages came from bands drawn by lot or with the most labels. The other 14 come from the next two bands where the fit is weakest, chosen on purpose and declared before they were read.
@@ -83,13 +87,32 @@ the 95% interval when whole reference pieces are drawn again.
   *PHerc0841*: 3 published segments, so read that row with care.
   *PHerc1451*: fibres traced by hand, the only reference here made by people and not used by the fit as far as we know. A hand-traced line wanders around its sheet: only
   51% and 64% (two bands checked) of its points lie within 3 voxels of *any* predicted sheet, and that is the ceiling of its rows. We registered the two scans of this scroll for the purpose (`examples/fetch_1451.py`, residual 5 µm).
-- *snap*: every node alone to the nearest predicted sheet, 16 voxels at most, 5 x 5 median. *snap + unstack*: then turns that landed on one
-  sheet are pushed apart (our reading of the usual stacking repair). Both in `bench/rivals.py`.
 - **Against the snap.** restack is ahead on seven of the eight rows. In the eighth, PHerc1451 1122 to 1506, every method ends up behind the untouched fit. On the hand-traced fibres (the three rows of PHerc1451 together, 26,233 points) the fit scores 29.6%, the snap 31.7% and restack 33.8%: +4.2 over the fit (1.0 to 6.9), +2.0 over the snap (-0.2 to 4.9), so there we
   cannot claim to beat it. PHercParis4 has hand-traced fibres too, 7,378 points in 16640 to 17024, also used by the fit: 42.9% before, 43.8% snap, 49.2% restack (+6.3, -2.2 to 13.9).
 - The prediction is the ceiling: it covers 97% of the reference points on PHercParis4 (16640), 65% on PHerc0814 and 62% on PHerc0841.
 - The slices of the first rows of PHercParis4, PHerc0814 and PHerc0841 were drawn before scoring. PHerc0814 was drawn three times, because we changed options after scoring the first two bands. Options have not changed since;
   the bands marked * were drawn in a separate review, by a second AI agent that had not written the tool and scored them with a ruler of its own (nobody outside this project has checked them). Every row here is a band solved alone.
+
+### What we compared with
+
+- *snap*: every node alone to the nearest predicted sheet, 16 voxels at most, 5 x 5 median. *snap + unstack*: then turns that landed on one sheet are pushed apart. **We wrote both** (`bench/rivals.py`), to have a simple repair that starts from the same fit and the same prediction as restack.
+- **Not run here:** the official snap of villa, `snap_to_paper` (`lasagna/offset_ct_snap.py`), and [spiral-winding-audit](https://github.com/TAUIL-Abd-Elilah/spiral-winding-audit), which pulls stacked turns apart. Both place the mesh on the scan, not on the prediction. We do not know how restack compares with them. (The *official snap* in [`sheets/snap/`](../sheets/snap) is `snap_to_paper`, not the snap of this page.)
+
+### What it costs: turns that touch
+
+Share of mesh nodes less than 3 voxels from the next turn (`stacked` in `bench/score.py`). restack leaves more turns touching than the fit had, and fewer than the snap in every row. *snap + unstack* keeps them apart better in most rows:
+
+| scroll | slices | spiral fit | snap | snap + unstack | restack `--mode local` | restack |
+|---|---|---|---|---|---|---|
+| PHercParis4 | 16640 to 17024 | 7.0% | 13.2% | 7.8% | 6.9% | 7.8% |
+| PHercParis4 | 5056 to 5248 | 0.5% | 5.7% | 1.1% | 0.9% | 4.3% |
+| PHerc0814 | 4480 to 4864 | 0.3% | 3.1% | 0.4% | 0.7% | 1.8% |
+| PHerc0814 | 1984 to 2368 | 0.1% | 4.0% | 0.4% | 0.5% | 0.5% |
+| PHerc0841 | 13824 to 14208 | 0.0% | 3.3% | 0.2% | 0.8% | 0.9% |
+| PHerc1451 | 1122 to 1506 | 0.2% | 3.3% | 0.4% | 0.9% | 1.3% |
+| PHerc1451 | 2688 to 3072 | 0.1% | 3.8% | 0.3% | 0.5% | 0.8% |
+| PHerc1451 | 5952 to 6336 | 0.1% | 4.4% | 0.3% | 0.8% | 0.7% |
+| PHerc0814 | whole fit, mean of 17 windows | 0.3% | 4.0% | - | 0.9% | 0.9% |
 
 ### What it costs: points that were right
 
@@ -129,15 +152,21 @@ We looked for a rule that would turn this into a real confidence, or tell the to
 in one band of PHercParis4; on PHerc0814 it was 34% and 74%, and nothing we can measure without a reference told the two cases apart. Asking for stronger evidence before a region may change turn made no difference at any threshold;
 sending unstable pieces back to the fit gained 1.4 points on PHercParis4 and lost 1.9 on PHerc0814.
 
-## A whole scroll
+## A whole published fit
 
-PHerc0814 from end to end: slices 896 to 5496, 17 bands, 82 turns in one run, 1.8 GB of memory. The solves and the mesh took 71 minutes; reading and cutting the blocks had been done by an earlier run (3.2 hours in all, on a shared machine).
+PHerc0814, everything the published fit covers: slices 896 to 5496, 17 bands, 82 turns, 1,167 cm² of mesh in one run, 1.8 GB of memory. That is a quarter of the height of the scroll, whose papyrus goes on to about slice 19,300.
+The solves and the mesh took 71 minutes, with the blocks already read and cut. An earlier run that also did that part took 3.2 hours, on a shared machine.
 Against every published segment, 1,305,620 points, scored in windows of 256 slices:
 
 | | spiral fit | snap | restack `--mode local` | restack |
 |---|---|---|---|---|
 | on its own turn | 20.6% | 33.9% | 42.3% | **46.3%** |
 | right before, still right | | 91% | 80% | 74% |
+
+![Turn 72 of PHerc0814, 129 mm wide: flattened on the fit and after restack, and in a slice of the scroll](docs/PHerc0814_turn.jpg)
+
+*Turn 72, chosen because it is the largest of the fit. Top: the scan on the whole turn, before and after. Bottom: the turn in the middle slice, and the place where it moved most. **By eye the two pages look much alike:** both lie on papyrus almost everywhere, and what the
+table counts is whether it is the papyrus of that turn. The dark patch in the middle of the fit is gone; some creases at the left are new. No snap here: we did not keep its mesh of the whole fit.*
 
 restack is ahead of the fit in 16 of the 17 windows and of the snap in 15; in the lowest one, slices 896 to 1152, it is worse than the fit (0.8% against 2.7%). The two lowest and the three highest windows stay poor (1% to 27%): there the prediction itself covers little of the reference. The reference is the automatic one described above, and
 we chose how bands hand over to each other by looking at this same scroll, so take the last column as a tuned result, not as a blind one. The rows of the first table are solved without any hand-over.
@@ -210,7 +239,7 @@ The first one took 12.5 minutes from a clean clone, with 1.65 GB of memory at th
 
 `python -m unittest discover -s tests` checks the solver against brute force, that a good fit is left alone, that wrong turns are renumbered, that bands agree, that a mistake in one band does not climb into the next, and that wrong input is refused with a reason (invented data, to find defects).
 
-`bench/score.py` is the ruler, `bench/fetch_segments.py` gets published segments, `bench/hand.py` finds which way they wind, `bench/rivals.py` makes the two rivals, `bench/reading.py` is the reading test ([INK.md](bench/INK.md)), `bench/figure.py` draws the before and after pictures.
+`bench/score.py` is the ruler, `bench/fetch_segments.py` gets published segments, `bench/hand.py` finds which way they wind, `bench/rivals.py` makes the two rivals, `bench/reading.py` is the reading test ([INK.md](bench/INK.md)), `bench/figure.py` and `bench/whole_turn.py` draw the before and after pictures (both need matplotlib).
 
 ## Licence
 

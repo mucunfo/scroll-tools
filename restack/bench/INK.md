@@ -203,6 +203,7 @@ Legible cells, all pages: 84% on the fit, 84% after the snap, **93% after restac
 
 ## Added or changed after the protocol was written
 
+- `snap` is our own program (`bench/rivals.py`), not the official `snap_to_paper` of villa, which places a mesh on the scan and was not run here. The protocol did not say so clearly.
 - The second round, for the reason given above, declared before it was read.
 - The split at one half, the rows without band 17280, the check one turn further in and out, and the check for holes were thought of after the first scores were seen. They explain the result and are not part of the test.
 - The results first called all the published segments "traced by people". As far as we know that holds for PHercParis4. Of the three of PHerc0841 two were grown automatically (`auto_grown` in their names), and for the one of PHerc0814 the data do not say. The words were corrected on 25 December 2026, and the mean AUC of each subset was added to the table of both rounds; no number changed.
