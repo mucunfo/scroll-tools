@@ -105,11 +105,53 @@ class Chunks:
         b = self.fetch(self.sep.join(map(str, i))); return None if b is None else np.frombuffer(self.codec.decode(b) if self.codec else b, self.dtype).reshape(self.chunk, order=self.order)
 
 
+class Papyrus:
+    """where the CT of a masked volume holds anything at all. The published volumes are 0 outside the scroll, and the prediction draws surfaces there too.
+    Read from a coarse level; a cell is `CELL` voxels of the prediction. A cell counts as void only if it and all its neighbours are 0, so nothing is lost at the rim of the papyrus"""
+    CELL = 16
+
+    def __init__(self, path, level, cache=None):
+        self.data = self.fine = None; store = Store(path, cache)
+        for k in (4, 3, 2, 1, 0):                                    # the coarsest level there is, up to one voxel per cell
+            if any(store(f'{level + k}/{f}') for f in ('.zarray', 'zarr.json')): self.data = Chunks(store, level + k); self.fine = self.CELL >> k; break
+        if self.data is None: raise SystemExit(f'no zarr array at {path}, level {level}: give another --ct, or --ct none')
+        self.shape, self.chunk = self.data.shape, self.data.chunk; self.fill = bool(self.data.fill); self.kept = {}; self.lock = threading.Lock()
+
+    @property
+    def bytes(self): return self.data.bytes
+
+    def _cells(self, i):
+        """one chunk as cells (True = CT above 0); None = all of it is void"""
+        with self.lock: w = self.kept.setdefault(i, [threading.Lock()])
+        with w[0]:
+            if len(w) == 1:
+                a = self.data(i); k = self.fine
+                if a is None: a = np.ones([c // k for c in self.chunk], bool) if self.fill else None
+                else:
+                    a = a > 0
+                    if k > 1: a = a.reshape(a.shape[0] // k, k, a.shape[1] // k, k, a.shape[2] // k, k).any((1, 3, 5))
+                w.append(None if a is None or not a.any() else (a.shape, np.packbits(a)))
+        return None if w[1] is None else np.unpackbits(w[1][1], count=int(np.prod(w[1][0]))).reshape(w[1][0]).astype(bool)
+
+    def near(self, origin, n):
+        """bool cells of a box (voxels of the prediction, multiples of CELL): is there any CT here or in a neighbour cell?"""
+        lo = [o // self.CELL - 1 for o in origin]; size = [k // self.CELL + 2 for k in n]; a = np.zeros(size, bool); c = [q // self.fine for q in self.chunk]; top = [-(-s // self.fine) for s in self.shape]
+        g = [range(max(0, l) // q, (min(l + s, t) - 1) // q + 1) for l, s, q, t in zip(lo, size, c, top)]
+        for i in ((z, y, x) for z in g[0] for y in g[1] for x in g[2]):
+            p = self._cells(i)
+            if p is None: continue
+            s, d = [], []
+            for k in range(3): u, v = max(lo[k], i[k] * c[k]), min(lo[k] + size[k], (i[k] + 1) * c[k]); s.append(slice(u - i[k] * c[k], v - i[k] * c[k])); d.append(slice(u - lo[k], v - lo[k]))
+            a[tuple(d)] = p[tuple(s)]
+        for k in range(3): b = np.moveaxis(a, k, 0); e = b.copy(); e[1:] |= b[:-1]; e[:-1] |= b[1:]; a = np.moveaxis(e, 0, k)
+        return a[1:-1, 1:-1, 1:-1]
+
+
 class Prediction:
     """level `level` of the zarr, thresholded (value > thr) and packed, chunks kept compressed in a small LRU cache"""
 
-    def __init__(self, path, level=0, thr=0, cache=None, ram_mb=250, threads=16):
-        self.raw = Chunks(Store(path, cache), level); self.shape, self.chunk, self.fill = self.raw.shape, self.raw.chunk, self.raw.fill; self.thr = thr
+    def __init__(self, path, level=0, thr=0, cache=None, ram_mb=250, threads=16, papyrus=None):
+        self.papyrus = papyrus; self.raw = Chunks(Store(path, cache), level); self.shape, self.chunk, self.fill = self.raw.shape, self.raw.chunk, self.raw.fill; self.thr = thr
         if len(self.shape) != 3: raise SystemExit('expected a 3-D array')
         if any(c % 8 for c in self.chunk[2:]): raise SystemExit('chunk size in x must be a multiple of 8')
         self.small = numcodecs.Blosc('zstd', 1, numcodecs.Blosc.NOSHUFFLE); self.lru = OrderedDict(); self.used = 0; self.cap = ram_mb << 20
@@ -161,4 +203,7 @@ class Prediction:
                 x0, x1 = max(lo[k], i[k] * self.chunk[k]), min(hi[k], (i[k] + 1) * self.chunk[k]); q = 8 if k == 2 else 1
                 s.append(slice((x0 - i[k] * self.chunk[k]) // q, -(-(x1 - i[k] * self.chunk[k]) // q))); d.append(slice((x0 - origin[k]) // q, -(-(x1 - origin[k]) // q)))
             out[tuple(d)] = a[tuple(s)]; any_ = True
+        if any_ and self.papyrus:                                    # nothing is papyrus where the CT is 0
+            c = self.papyrus.CELL; m = self.papyrus.near(origin, n)
+            if not m.all(): out *= m.repeat(c, 0).repeat(c, 1).repeat(c // 8, 2); any_ = bool(out.any())
         return out if any_ else None

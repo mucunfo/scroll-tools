@@ -4,7 +4,7 @@ A small synthetic scroll with a known answer: one spiral of 11 turns, 5 voxels t
 neighbouring turns together. The program must give back large sheets that never change turn, the same bytes with 1 and with 4
 threads, and the same bytes after being killed half way.
 """
-import csv, hashlib, io, json, os, pathlib, signal, subprocess, sys, tempfile, time, unittest, zlib
+import csv, hashlib, http.server, io, json, os, pathlib, signal, subprocess, sys, tempfile, threading, time, unittest, urllib.parse, zlib
 
 import numpy as np
 
@@ -30,16 +30,16 @@ def volume():
     return V * 255
 
 
-def write_zarr(d, V, C=128):
+def write_zarr(d, V, C=128, level=0):
     import numcodecs
-    cod = numcodecs.Blosc('zstd', 3, numcodecs.Blosc.SHUFFLE); d = pathlib.Path(d); (d / '0').mkdir(parents=True); (d / '.zgroup').write_text(json.dumps({'zarr_format': 2}))
-    (d / '0/.zarray').write_text(json.dumps({'zarr_format': 2, 'shape': V.shape, 'chunks': [C] * 3, 'dtype': '|u1', 'compressor': cod.get_config(), 'fill_value': 0, 'order': 'C', 'filters': None, 'dimension_separator': '/'}))
-    (d / '.zattrs').write_text(json.dumps({'multiscales': [{'version': '0.4', 'datasets': [{'path': '0'}]}]}))
+    cod = numcodecs.Blosc('zstd', 3, numcodecs.Blosc.SHUFFLE); d = pathlib.Path(d); (d / f'{level}').mkdir(parents=True); (d / '.zgroup').write_text(json.dumps({'zarr_format': 2}))
+    (d / f'{level}/.zarray').write_text(json.dumps({'zarr_format': 2, 'shape': V.shape, 'chunks': [C] * 3, 'dtype': '|u1', 'compressor': cod.get_config(), 'fill_value': 0, 'order': 'C', 'filters': None, 'dimension_separator': '/'}))
+    (d / '.zattrs').write_text(json.dumps({'multiscales': [{'version': '0.4', 'datasets': [{'path': str(level)}]}]}))
     for z in range(0, V.shape[0], C):
         for y in range(0, V.shape[1], C):
             for x in range(0, V.shape[2], C):
                 c = np.zeros((C,) * 3, np.uint8); a = V[z:z + C, y:y + C, x:x + C]; c[:a.shape[0], :a.shape[1], :a.shape[2]] = a
-                f = d / f'0/{z // C}/{y // C}/{x // C}'
+                f = d / f'{level}/{z // C}/{y // C}/{x // C}'
                 if c.any(): f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(cod.encode(c))
 
 
@@ -57,6 +57,17 @@ def digest(d):
         for f in fs:
             if f != 'cost.json': h[os.path.relpath(os.path.join(r, f), d)] = hashlib.sha256(pathlib.Path(r, f).read_bytes()).hexdigest()
     return h
+
+
+class Bucket(http.server.SimpleHTTPRequestHandler):
+    """a folder served like the open data bucket: files, 404, and the list of folders under a prefix"""
+
+    def do_GET(self):
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        if 'prefix' not in q: return super().do_GET()
+        d, _, start = q['prefix'][0].rpartition('/'); b = ''.join(f'<Prefix>{d}/{n}/</Prefix>' for n in sorted(os.listdir(os.path.join(self.directory, d))) if n.startswith(start)).encode(); self.send_response(200); self.end_headers(); self.wfile.write(b)
+
+    def log_message(self, *a): pass
 
 
 class Spiral(unittest.TestCase):
@@ -124,6 +135,18 @@ class Spiral(unittest.TestCase):
             m = json.loads((d / 'meta.json').read_text()); self.assertIn(m['volume'] + ', level 0', m['voxels_of']); self.assertNotIn('coordinates', m); self.assertEqual(m['uuid'], d.name)
             x, y, z, c = (tifffile.imread(d / f'{k}.tif') for k in ('x', 'y', 'z', 'confidence')); self.assertEqual({x.shape, y.shape, z.shape}, {c.shape}); self.assertEqual({v.dtype for v in (x, y, z, c)}, {np.dtype('f4')}); ok = x > 0
             for k, v in enumerate((x, y, z)): self.assertAlmostEqual(m['bbox'][0][k], v[ok].min(), delta=.3); self.assertAlmostEqual(m['bbox'][1][k], v[ok].max(), delta=.3)
+
+    def test_nothing_outside_the_scroll(self):
+        """the prediction shows a surface where the masked CT is 0: no sheet may lie there, and the papyrus must come out as if it had never been there"""
+        d = pathlib.Path(self.d, 'bucket'); r = np.hypot(np.arange(SHAPE[1])[:, None] - CENTRE[0], np.arange(SHAPE[2]) - CENTRE[1]); ghost = self.V.copy(); ghost[:, np.abs(r - 400) < 2.6] = 255; ct = np.broadcast_to(np.uint8(90 * (r < 345)), SHAPE)
+        ct = ct.reshape(SHAPE[0] // 16, 16, SHAPE[1] // 16, 16, SHAPE[2] // 16, 16).mean((1, 3, 5)).round().astype(np.uint8); env = {**os.environ, 'NO_PROXY': '127.0.0.1', 'no_proxy': '127.0.0.1'}
+        for scroll, V in (('clean', self.V), ('ghost', ghost)): write_zarr(d / scroll / 'representations/predictions/surfaces/20250101000000-surface-20260413222639-surface-m7-L0-th0.2.zarr', V); write_zarr(d / scroll / 'volumes/20250101000000-9.362um-masked.zarr', ct, level=4)
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), lambda *a, **k: Bucket(*a, directory=str(d), **k)); threading.Thread(target=server.serve_forever, daemon=True).start()
+        for scroll in ('clean', 'ghost'):
+            c = self.command('ct_' + scroll, 2); c[2] = f'http://127.0.0.1:{server.server_port}/{scroll}/representations/predictions/surfaces/20250101000000-surface-20260413222639-surface-m7-L0-th0.2.zarr'; subprocess.run(c, check=True, stdout=subprocess.DEVNULL, env=env)
+        server.shutdown(); server.server_close(); far = 0
+        for s in pathlib.Path(self.d, 'ct_ghost/sheets').iterdir(): y, x = (read_tiff(s / f'{k}.tif') for k in 'yx'); ok = x > 0; far = max(far, np.hypot(y[ok] - CENTRE[0], x[ok] - CENTRE[1]).max())
+        self.assertLess(far, 370); tif = lambda o: {k: v for k, v in digest(f'{self.d}/{o}').items() if k.endswith('.tif')}; self.assertEqual(tif('ct_clean'), tif('ct_ghost')); self.assertEqual(tif('one'), tif('ct_clean'))
 
     def test_threads(self): self.run_cli('four', 4); self.assertEqual(digest(self.d + '/one'), digest(self.d + '/four'))
 

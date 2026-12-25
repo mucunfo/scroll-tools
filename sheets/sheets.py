@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-from volume import TILE, Prediction
+from volume import TILE, Papyrus, Prediction
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Values set on the tuning blocks of bench/PROTOCOL.md. See README.md, "How it works".
@@ -74,7 +74,7 @@ class Cost(threading.Thread):
     def __init__(self, work, vol, threads):
         super().__init__(daemon=True); os.makedirs(f'{work}/cost', exist_ok=True); self.dir = f'{work}/cost'; self.file = f'{self.dir}/{time.time_ns()}.json'; self.vol = vol; self.threads = threads; self.t0 = time.time(); self.c0 = time.process_time(); self.end = threading.Event(); self.start()
 
-    def note(self): save(self.file, dict(seconds=time.time() - self.t0, processor_seconds=time.process_time() - self.c0, peak_gb=peak(), bytes_read=self.vol.stats['bytes'], threads=self.threads))
+    def note(self): save(self.file, dict(seconds=time.time() - self.t0, processor_seconds=time.process_time() - self.c0, peak_gb=peak(), bytes_read=self.vol.stats['bytes'] + (self.vol.papyrus.bytes if self.vol.papyrus else 0), threads=self.threads))
 
     def run(self):
         self.note()
@@ -177,19 +177,21 @@ def main(argv=None):
     p.add_argument('--umbilicus', help='scroll axis: umbilicus.json, or text with z y x per line (default: found from the sheets)'); p.add_argument('--umbilicus-scale', type=float, default=1.0, help='axis coordinates times this = prediction voxels')
     p.add_argument('--coords', choices=('volume', 'prediction'), default='volume', help='write the sheets in voxels of the CT volume at level 0, as the published segments are (default), or in voxels of the prediction. The same where the prediction was made on level 0')
     p.add_argument('--min-area', type=float, default=0.1, metavar='CM2'); p.add_argument('--step', type=float, default=FLAT['step'], help='grid step of the tifxyz in voxels (default 10)'); p.add_argument('--threshold', type=float, default=0, help='sheet = prediction above this (default 0: the published ones are 0 / 255)')
+    p.add_argument('--ct', metavar='ZARR', help='masked CT volume that the prediction was made on. What the prediction shows where the CT is 0, outside the scroll, is dropped (default: found by itself for the open data bucket; "none": keep everything)')
     p.add_argument('--cache', help='keep the downloaded chunks in this folder'); p.add_argument('--clean', action='store_true', help='delete the work folder when done'); p.add_argument('--set', action='append', default=[], metavar='NAME=VALUE', help='change an internal parameter')
     a = p.parse_args(argv); a.prediction = a.prediction.rstrip('/'); FLAT['step'] = a.step
     for s in a.set:
         k, v = s.split('='); g = next((g for g in (BLOCK, SOLVE, FLAT) if k in g), None)
         if g is None: p.error(f'no parameter {k}')
         g[k] = float(v)
-    LIB = library(); vol = Prediction(a.prediction, a.level, a.threshold, a.cache); box = [[0, n] for n in vol.shape]
+    LIB = library(); name, lv, um = source(a.prediction, a.level); ct = None if a.ct == 'none' else a.ct or (f'{a.prediction.split("/representations/")[0]}/volumes/{name}.zarr' if um else None)
+    vol = Prediction(a.prediction, a.level, a.threshold, a.cache, papyrus=Papyrus(ct, lv or 0, a.cache and f'{a.cache}/ct') if ct else None); box = [[0, n] for n in vol.shape]
     for k, s in enumerate((a.z, a.y, a.x)):
         if s: u, v = s.split(':'); box[k] = [max(0, int(u or 0)), min(vol.shape[k], int(v or vol.shape[k]))]
-    name, k, um = source(a.prediction, a.level); um = a.um or um; up = 2 ** (k or 0) if a.coords == 'volume' else 1
+    um = a.um or um; up = 2 ** (lv or 0) if a.coords == 'volume' else 1
     if not um: p.error('voxel size unknown: give --um')
-    where = dict(volume=name, volume_level=k, prediction=a.prediction, prediction_voxel_um=round(um, 6), voxels_of='the prediction, volume unknown' if k is None else f'{name}, level {0 if up != 1 or not k else k}')      # not "coordinates": VC3D has a field of that name, an object, and refuses the sheet when it finds a text there
-    work = f'{a.out}/work'; os.makedirs(work, exist_ok=True); axis = read_axis(a.umbilicus, a.umbilicus_scale) if a.umbilicus else np.zeros((0, 3)); nt = 9; b1 = dict(prediction=a.prediction, level=a.level, threshold=a.threshold, box=box, block=BLOCK); join = ('conf', 'touch', 'face'); b2 = dict(solve={k: v for k, v in SOLVE.items() if k != 'threads' and k not in join}, axis=axis.tolist()); bj = {k: SOLVE[k] for k in join}; b3 = dict(flat=FLAT, min_area=a.min_area, um=um, up=up, meta=2); f = f'{work}/run.json'
+    where = dict(volume=name, volume_level=lv, prediction=a.prediction, prediction_voxel_um=round(um, 6), voxels_of='the prediction, volume unknown' if lv is None else f'{name}, level {0 if up != 1 or not lv else lv}')      # not "coordinates": VC3D has a field of that name, an object, and refuses the sheet when it finds a text there
+    work = f'{a.out}/work'; os.makedirs(work, exist_ok=True); axis = read_axis(a.umbilicus, a.umbilicus_scale) if a.umbilicus else np.zeros((0, 3)); nt = 9; b1 = dict(prediction=a.prediction, level=a.level, threshold=a.threshold, ct=ct, box=box, block=BLOCK); join = ('conf', 'touch', 'face'); b2 = dict(solve={k: v for k, v in SOLVE.items() if k != 'threads' and k not in join}, axis=axis.tolist()); bj = {k: SOLVE[k] for k in join}; b3 = dict(flat=FLAT, min_area=a.min_area, um=um, up=up, meta=2); f = f'{work}/run.json'
     old = load(f) if os.path.isfile(f) else None
     if old and old['input'] != json.loads(json.dumps(b1)): p.error(f'{work} belongs to a run with other input or block parameters; use another OUT or delete it')
     if old and old['solve'] != json.loads(json.dumps(b2)): subprocess.run(['rm', '-rf', f'{work}/solve', f'{work}/export'], check=True)
