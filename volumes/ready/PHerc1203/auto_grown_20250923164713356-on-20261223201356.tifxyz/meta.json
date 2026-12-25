@@ -1,0 +1,33 @@
+{
+ "area_cm2": 3.890126943588257,
+ "area_vx2": 4438400.0,
+ "bbox": [
+  [
+   1357.9061279296875,
+   2470.622314453125,
+   5915.865234375
+  ],
+  [
+   3888.442626953125,
+   3324.500244140625,
+   8190.74755859375
+  ]
+ ],
+ "elapsed_time_s": 237.639972976,
+ "format": "tifxyz",
+ "max_gen": 75,
+ "scale": [
+  0.05000000074505806,
+  0.05000000074505806
+ ],
+ "source": "vc_grow_seg_from_seed",
+ "type": "seg",
+ "uuid": "auto_grown_20250923164713356",
+ "vc_gsfs_mode": "explicit_seed",
+ "vc_gsfs_version": "dev",
+ "moved": {
+  "from": "20250820131727-9.362um-1.2m-113keV-masked",
+  "to": "20261223201356-9.362um-1.2m-113keV-vctomo-pag1000-masked",
+  "by": "scroll-tools volumes/move.py"
+ }
+}
