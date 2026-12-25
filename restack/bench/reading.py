@@ -4,6 +4,7 @@
     python bench/reading.py pages --data DATA                                                             -> bench/reading_pages.json
     python bench/reading.py read  --data DATA --band PHercParis4:15744 --out OUT fit=DIR snap=DIR restack=DIR  -> OUT/PHercParis4_15744.npz
     python bench/reading.py table --out OUT                                                               -> the tables of bench/INK.md
+    python bench/reading.py figure --out OUT --png docs/reading.jpg                                       -> the page of median gain
 
 What is measured and why is in bench/INK.md, written before the first ink map was made.  The first mesh of `read` has to be the untouched fit.
 Uses the renderer and the ink networks of ../ink (pip install -r ../ink/requirements.txt) and the fit reader of restacklib."""
@@ -74,7 +75,7 @@ def page_points(scroll, z0, data, axis):
             s = (piece == n) & (at == t); cm2 = float(s.sum() * (d['spacing'] * um * 1e-4) ** 2); share = ink[s].mean() if s.any() else 0
             if cm2 < LEAST_PAGE or not .05 <= share <= .95: continue
             grid = lambda size: np.unique(np.floor(np.c_[u[s], v[s]] / size).astype(int), axis=0, return_inverse=True)[1].reshape(-1)
-            out[f'{scroll}_{z0}_{seg[0]}_{t}' + (f'_{n}' if (piece[at == t] != n).any() else '')] = dict(x=q[s], ink=ink[s], turn=turn[s], cell=grid(CELL), block=grid(BLOCK), seg=seg, along=int(t * WIDTH), cm2=cm2)
+            out[f'{scroll}_{z0}_{seg[0]}_{t}' + (f'_{n}' if (piece[at == t] != n).any() else '')] = dict(x=q[s], ink=ink[s], turn=turn[s], cell=grid(CELL), block=grid(BLOCK), seg=seg, along=int(t * WIDTH), cm2=cm2, box=[(v[s].min(), v[s].max()) for v in (y, x)])
     return out
 
 
@@ -95,10 +96,10 @@ def draw(data, seed=20261225):
 
 
 def pages(o):
-    rows = []; bands = draw(o.data)
-    for scroll, z0 in bands:
+    rows = []; bands = [(*b, 1) for b in draw(o.data)] + [(b.split(':')[0], int(b.split(':')[1]), 2) for b in o.second]
+    for scroll, z0, turn in bands:
         P = page_points(scroll, z0, o.data, load_axis(scroll, o.data, dict(f.split('=', 1) for f in o.mesh).get(scroll)))
-        for n, p in P.items(): rows.append(dict(page=n, scroll=scroll, slices=[z0, z0 + BAND], segment=p['seg'][0], along=[p['along'], p['along'] + WIDTH], points=len(p['x']), cm2=round(p['cm2'], 3), ink=round(float(p['ink'].mean()), 3), centre=[int(v) for v in np.median(p['x'], 0)[::-1]]))
+        for n, p in P.items(): rows.append(dict(page=n, round=turn, scroll=scroll, slices=[z0, z0 + BAND], segment=p['seg'][0], along=[p['along'], p['along'] + WIDTH], points=len(p['x']), cm2=round(p['cm2'], 3), ink=round(float(p['ink'].mean()), 3), centre=[int(v) for v in np.median(p['x'], 0)[::-1]]))
         print(scroll, z0, len(P), 'pages', round(sum(p['cm2'] for p in P.values()), 2), 'cm2', flush=True)
     with open(o.pages, 'w') as f: f.write('[\n' + ',\n'.join(' ' + json.dumps(r) for r in rows) + '\n]\n')
 
@@ -152,32 +153,38 @@ def main_turn(M, x, base):
 
 
 def read(o):
+    """one mesh in memory at a time; every page of every mesh is kept in a file of its own, so a run that was stopped goes on where it was"""
     from models import MODELS as KNOWN, model_file
     from net import Net
     from vol import Volume
-    scroll, z0 = o.band.split(':'); z0 = int(z0); c = SCROLLS[scroll]; meshes = dict(m.split('=', 1) for m in o.mesh); first = next(iter(meshes)); axis = load_axis(scroll, o.data, meshes[first]); os.makedirs(o.out, exist_ok=True)
+    import sheet as sheets
+    scroll, z0 = o.band.split(':'); z0 = int(z0); c = SCROLLS[scroll]; meshes = dict(m.split('=', 1) for m in o.mesh); first = next(iter(meshes)); axis = load_axis(scroll, o.data, meshes[first]); hand = c['hand'] or 1; os.makedirs(o.out, exist_ok=True)
     want = [p['page'] for p in json.load(open(o.pages)) if p['scroll'] == scroll and p['slices'][0] == z0]; P = page_points(scroll, z0, o.data, axis); assert sorted(P) == sorted(want), 'the pages are not those of the list'
-    volume = Volume(f'{S3}{scroll}/{c["ct"]}', c['level'], hold=[c['skip']] if c['skip'] else [], cache_mb=700); nets = [Net(model_file(m, os.path.expanduser('~/.cache/scroll-ink')), KNOWN[m].tile, 2) for m in o.models]; fits, D, info = {}, {}, {n: {} for n in want}
+    volume = Volume(f'{S3}{scroll}/{c["ct"]}', c['level'], hold=[c['skip']] if c['skip'] else [], cache_mb=400); nets = [Net(model_file(m, os.path.expanduser('~/.cache/scroll-ink')), KNOWN[m].tile, 2) for m in o.models]; file = lambda n, m: f'{o.out}/{n}.{m}.npz'
+
+    def keep(n, name, val, hit, off, shots, **more): np.savez_compressed(file(n, name) + '.part.npz', value=val, hit=hit, off=off.astype(np.float16), n=len(shots), **more, **{f'{i}_{k}': v for i, s in enumerate(shots) for k, v in s.items()}); os.replace(file(n, name) + '.part.npz', file(n, name)); print(n, name, len(P[n]['x']), 'points', more.get('turn', ''), f'{volume.store.bytes / 1e6:.0f} MB', flush=True)      # no score here: the tables come when every band has been read
     for name, d in meshes.items():
-        f = F.load(F.Frame(d, F.Axis.load(f'{o.data}/{scroll}_umbilicus.json') if c['hand'] is None else axis, c['hand']), z0, z0 + BAND, margin=0); fits[name] = f, (f['pos'], f['nor'], f['psi'])
+        todo = [n for n in want if not os.path.isfile(file(n, name))]
+        if not todo: continue
+        f = F.load(F.Frame(d, F.Axis.load(f'{o.data}/{scroll}_umbilicus.json') if c['hand'] is None else axis, hand), z0, z0 + BAND, margin=0)
+        for n in todo:
+            x = P[n]['x']; base = (P[n]['turn'] + F.angle(f, x)).astype(np.float32); r = float(np.median(np.hypot(*(x[:, [2, 1]] - axis(x[:, 0])).T))); near = ((f['pos'] > x.min(0) - 80) & (f['pos'] < x.max(0) + 80)).all(1); M = f['pos'][near], f['nor'][near], f['psi'][near]; main, share = main_turn(M, x, base); main = main if main is None else main + o.shift
+            if main is None: keep(n, name, np.zeros((len(nets), len(x)), np.uint8), np.zeros(len(x), bool), np.full(len(x), np.nan), [], on3=np.zeros(len(x), bool), share=0., radius=r, spacing=(0, 0, 0)); continue
+            target = (main + base).astype(np.float32); s, lat, _ = N.locate(*M, x, target, rmax=FAR)
+            if name == first: E = [[np.median(np.linalg.norm(np.diff(g['P'], axis=a), axis=-1)[k]) for a, k in ((0, g['ok'][1:] & g['ok'][:-1]), (1, g['ok'][:, 1:] & g['ok'][:, :-1]))] for g in f['grids'] if (g['ok'] & (np.abs(g['psi'] - np.median(target)) < .5)).sum() > 50]; spacing = (*np.median(E, 0), f['grids'][0]['step'])
+            else: spacing = np.load(file(n, first))['spacing']
+            keep(n, name, *read_page(parts(f, target, r, spacing), axis, volume, nets, x, target), on3=(np.abs(s) <= 3) & (lat < 14), turn=main, share=share, radius=r, spacing=spacing)
+        del f
+    for n in want:                      # the published segment, the ceiling
+        if os.path.isfile(file(n, 'human')): continue
+        p = P[n]; x = p['x']; g, _ = segment(scroll, p['seg'], o.data); k = g.valid & (g.points[..., 2] >= z0) & (g.points[..., 2] < z0 + BAND); e = 96 / g.step; s = tuple(slice(max(0, int(l - e)), int(h + e) + 2) for l, h in p['box']); keep(n, 'human', *read_page([(sheets.Sheet(g.points[s], k[s], g.step), np.zeros(k[s].shape, np.float32))], axis, volume, nets, x, np.zeros(len(x), np.float32)))
+    D, info = {}, {n: {} for n in want}
     for n in want:
-        p = P[n]; x = p['x']; base = (p['turn'] + F.angle(fits[first][0], x)).astype(np.float32); r = float(np.median(np.hypot(*(x[:, [2, 1]] - axis(x[:, 0])).T))); D.update({f'{n}/ink': p['ink'], f'{n}/cell': p['cell'], f'{n}/block': p['block']}); spacing = None
-        for name, (f, M) in fits.items():
-            main, share = main_turn(M, x, base)
-            if main is None: val, hit, off, shots = np.zeros((len(nets), len(x)), np.uint8), np.zeros(len(x), bool), np.full(len(x), np.nan), []; on3 = hit
-            else:
-                target = (main + base).astype(np.float32); s, lat, _ = N.locate(*M, x, target, rmax=FAR); on3 = (np.abs(s) <= 3) & (lat < 14)
-                if spacing is None: E = [[np.median(np.linalg.norm(np.diff(g['P'], axis=a), axis=-1)[k]) for a, k in ((0, g['ok'][1:] & g['ok'][:-1]), (1, g['ok'][:, 1:] & g['ok'][:, :-1]))] for g in f['grids'] if (g['ok'] & (np.abs(g['psi'] - np.median(target)) < .5)).sum() > 50]; spacing = (*np.median(E, 0), f['grids'][0]['step'])
-                val, hit, off, shots = read_page(parts(f, target, r, spacing), axis, volume, nets, x, target)
-            D.update({f'{n}/{name}/value': val, f'{n}/{name}/hit': hit, f'{n}/{name}/on3': on3, f'{n}/{name}/off': off.astype(np.float16)}); info[n][name] = dict(turn=main, share=round(share, 3)); keep_shots(o, n, name, shots)
-        g, _ = segment(scroll, p['seg'], o.data); G = g.points; k = g.valid & (G[..., 2] >= z0) & (G[..., 2] < z0 + BAND); lo, hi = x.min(0)[::-1] - 96, x.max(0)[::-1] + 96; q = k & ((G > lo) & (G < hi)).all(-1); a, b = np.flatnonzero(q.any(1)), np.flatnonzero(q.any(0)); s = slice(a[0], a[-1] + 1), slice(b[0], b[-1] + 1); import sheet as sheets
-        human = sheets.Sheet(G[s], k[s], g.step); front = facing(human, np.zeros(k[s].shape, np.float32), axis)[2]; val, hit, off, shots = read_page([(human, np.zeros(k[s].shape, np.float32))], axis, volume, nets, x, np.zeros(len(x), np.float32)); D.update({f'{n}/human/value': val, f'{n}/human/hit': hit}); info[n]['human'] = dict(turned=front); info[n]['radius'] = round(r); keep_shots(o, n, 'human', shots)
-        print(n, len(x), {m: v.get('turn') for m, v in info[n].items() if m not in ('human', 'radius')}, f'{volume.store.bytes / 1e6:.0f} MB', flush=True)      # no score here: the tables come when every band has been read
+        D.update({f'{n}/{k}': P[n][k] for k in ('ink', 'cell', 'block')})
+        for name in (*meshes, 'human'):
+            d = np.load(file(n, name)); D.update({f'{n}/{name}/{k}': d[k] for k in ('value', 'hit', 'on3', 'off') if k in d.files}); info[n][name] = dict(turn=int(d['turn']) if 'turn' in d.files else None)
+        info[n]['radius'] = round(float(np.load(file(n, first))['radius']))
     np.savez_compressed(f'{o.out}/{scroll}_{z0}.npz', info=json.dumps(dict(meshes=list(meshes), models=list(o.models), pages=info)), **D)
-
-
-def keep_shots(o, page, mesh, shots):
-    if shots: np.savez_compressed(f'{o.out}/{page}.{mesh}.npz', n=len(shots), **{f'{i}_{k}': v for i, s in enumerate(shots) for k, v in s.items()})
 
 
 # ---------------------------------------------------------------- tables
@@ -235,6 +242,30 @@ def table(o):
     for r in sorted(R, key=lambda r: (r['scroll'], r['page'])): print(f'| {r["page"]} | {r["radius"] * um(r):.1f} | ' + ', '.join(f'{100 * r[m]["on3"]:.0f}%' for m in ('fit', 'snap', 'restack')) + ' | ' + ' | '.join(f'{r[m]["auc"][0]:.3f}' for m in ('fit', 'snap', 'restack', 'human')) + ''.join(f' | {r["restack"]["auc"][0] - r[m]["auc"][0]:+.3f} ({r["ci_" + m][0]:+.2f} to {r["ci_" + m][1]:+.2f})' for m in ('fit', 'snap')) + ' |')
 
 
+# ---------------------------------------------------------------- picture
+def shot(o, page, mesh, ink):
+    """the part of the page with most labelled points -> fibres, ink map (first model), label in the frame of the page, corner points of the labelled area"""
+    d = np.load(f'{o.out}/{page}.{mesh}.npz'); i = max(range(int(d['n'])), key=lambda i: d[f'{i}_here'].sum()); h = d[f'{i}_here']; r, c = d[f'{i}_rc'][:, h]; m = d[f'{i}_mask']; L = np.zeros(m.shape, bool); L[r[ink[h]], c[ink[h]]] = True; S = np.zeros(m.shape, bool); S[r, c] = True; close = lambda a: ni.binary_closing(np.pad(a, 8), np.ones((3, 3)), 4)[8:-8, 8:-8]
+    return d[f'{i}_fibres'] * m, d[f'{i}_ink'][0] * m, close(L), close(S)
+
+
+def figure(o):
+    """fibres and ink of one page on the meshes, one under the other; default: the page of median gain over the fit"""
+    from PIL import Image, ImageDraw, ImageFont
+    R = json.load(open(f'{o.out}/table.json')); gain = lambda r: r['restack']['auc'][0] - r['fit']['auc'][0]; R.sort(key=gain); row = next(r for r in R if r['page'] == o.page) if o.page else R[len(R) // 2]; n = row['page']; f = '_'.join(n.split('_')[:2]); ink = np.load(f'{o.out}/{f}.npz')[f'{n}/ink']; names = dict(fit='spiral fit', snap='point-by-point snap', restack='restack', human='segment traced by people'); S = {m: shot(o, n, m, ink) for m in names if os.path.isfile(f'{o.out}/{n}.{m}.npz')}
+    um = SCROLLS[row['scroll']]['um']; box = {}
+    for m, (_, _, _, seen) in S.items(): a, b = np.flatnonzero(seen.any(1)), np.flatnonzero(seen.any(0)); box[m] = a[0] - 24, a[-1] + 24, b[0] - 24, b[-1] + 24
+    H, W = max(b[1] - b[0] for b in box.values()), max(b[3] - b[2] for b in box.values()); k = min(1., 860 / W); h, w = round(H * k), round(W * k); font = lambda z: ImageFont.load_default(z); top, head, gap = 66, 30, 14; out = Image.new('RGB', (2 * w + 3 * gap, top + len(S) * (h + head) + 78), (255, 255, 255)); D = ImageDraw.Draw(out)
+    D.text((gap, 8), 'papyrus fibres', font=font(26), fill=(0, 0, 0)); D.text((2 * gap + w, 8), 'ink map (white) and the published label (orange line)', font=font(26), fill=(0, 0, 0)); y = top - 24; v0, v1 = np.percentile(S['fit'][0][S['fit'][0] > 0], [1, 99.5])
+    for m, (fib, im, lab, seen) in S.items():
+        a, _, c, _ = box[m]; cut = lambda A: np.pad(A, ((max(0, -a), H + 60), (max(0, -c), W + 60)))[max(a, 0):max(a, 0) + H, max(c, 0):max(c, 0) + W]; F0 = np.clip((cut(fib).astype(float) - v0) / (v1 - v0), 0, 1) * 255; I, L = cut(im), cut(lab); edge = ni.binary_dilation(L, iterations=2) & ~L; F1, I1 = (np.repeat(q[..., None], 3, 2).astype(np.uint8) for q in (F0, I)); I1[edge] = (255, 140, 0)
+        D.text((gap, y), names[m] + (f':  AUC {row[m]["auc"][0]:.2f}'), font=font(22), fill=(0, 0, 0)); y += head
+        for q, at in ((F1, gap), (I1, 2 * gap + w)): out.paste(Image.fromarray(q).resize((w, h), Image.LANCZOS), (at, y))
+        y += h
+    D.rectangle([gap, y + 14, gap + 2000 / um * k, y + 19], fill=(0, 0, 0)); D.text((gap + 2000 / um * k + 8, y + 4), '2 mm', font=font(18), fill=(0, 0, 0)); which = 'chosen by hand' if o.page else f'the page of median gain, number {R.index(row) + 1} of {len(R)} when sorted by gain'; D.text((gap, y + 30), f'{row["scroll"]}, slices {n.split("_")[1]} on, {which} ({gain(row):+.2f}). Argus V3, {um:g} um. Label and scan: Vesuvius Challenge, CC BY-NC 4.0', font=font(17), fill=(60, 60, 60)); out.save(o.png, quality=90); print(n, o.png, out.size)
+
+
 if __name__ == '__main__':
-    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); a.add_argument('what', choices=('pages', 'read', 'table')); a.add_argument('mesh', nargs='*', help='NAME=FOLDER; for `pages` SCROLL=FOLDER, the fits whose axis has to be found'); a.add_argument('--data', default='data/reading', help='labels, segment meshes and <scroll>_umbilicus.json'); a.add_argument('--out', default='out/reading'); a.add_argument('--band', help='SCROLL:Z0'); a.add_argument('--pages', default=f'{HERE}/reading_pages.json'); a.add_argument('--models', nargs='+', default=MODELS)
-    o = a.parse_args(); dict(pages=pages, read=read, table=table)[o.what](o)
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); a.add_argument('what', choices=('pages', 'read', 'table', 'figure')); a.add_argument('mesh', nargs='*', help='NAME=FOLDER; for `pages` SCROLL=FOLDER, the fits whose axis has to be found'); a.add_argument('--data', default='data/reading', help='labels, segment meshes and <scroll>_umbilicus.json'); a.add_argument('--out', default='out/reading'); a.add_argument('--band', help='SCROLL:Z0'); a.add_argument('--pages', default=f'{HERE}/reading_pages.json'); a.add_argument('--models', nargs='+', default=MODELS)
+    a.add_argument('--shift', type=int, default=0, help='read: turns further out than the turn of the page, for a check; use another --out'); a.add_argument('--second', nargs='*', default=('PHercParis4:7680', 'PHercParis4:10368'), help='pages: bands of the second round, see INK.md'); a.add_argument('--page', help='figure: this page instead of the median one'); a.add_argument('--png', default='reading.jpg')
+    o = a.parse_args(); dict(pages=pages, read=read, table=table, figure=figure)[o.what](o)

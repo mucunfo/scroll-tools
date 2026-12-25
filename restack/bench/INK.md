@@ -57,3 +57,9 @@ The figure shows the page with the **median** gain, not the best one.
 - Labels sit where people already saw ink, on sheets people could trace. The hard parts of a scroll, where a repair matters most, have no label.
 - The spiral fit of PHercParis4 was made with verified patches of the same scroll as input, so its "before" is flattered too.
 - PHerc0841 and PHerc0814 have four pages together. They are shown, and prove little alone.
+
+# Second round, declared on 25 December 2026 after the first one was scored
+
+The first round met its own criterion (results below), but nearly all of the gain came from one band, 17280, which lies at the end of the published fit. We then measured, without ink and without any repaired mesh, how much of the labelled papyrus the **untouched fit** has within 3 voxels in all 15 bands with enough labels: 26% in band 17280, 52% to 81% in the other fourteen. So the draw had caught the only labelled band where the fit is badly off, and the mean of the first round is larger than the scroll as a whole would give.
+
+To see what happens in between, the two bands not drawn where the fit is worst are read too: **7680** (52%) and **10368** (59%), 14 pages, same rules, same program, reported apart and also together with the first round. Written before their meshes and ink maps were made.
