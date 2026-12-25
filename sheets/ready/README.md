@@ -15,7 +15,7 @@
 
 ## The weak point of a sheet
 
-`confidence_p10` in `index.csv` is the confidence below which the weakest tenth of the grid points of a sheet lies; `confidence` is the mean. A high value means that no large part of the sheet hangs on thin evidence. How well it sorts depends on the place:
+`confidence_p10` in `index.csv` is the confidence below which the weakest tenth of the grid points of a sheet lies; `confidence` is the mean. A high value means that no large part of the sheet hangs on thin evidence. It does not tell good sheets from bad ones reliably:
 
 | run, sheets of 0.1 cm² or more | purity below 0.98 | purity at 0.98 or more | area at 0.98 or more |
 |---|---|---|---|
@@ -24,7 +24,7 @@
 | **PHerc0139, 7488 to 8640, the one in this folder** | 89.7 % | **89.1 %** | 71 of 610 cm² |
 | PHerc0343P | 97.4 % | 98.2 % | 22 of 112 cm² |
 
-In the slab of this folder it does not help, but only 4 cm² above the line could be judged there. The line of 0.98 was chosen on slabs of PHerc0139, so these rows are no test of it. Use the column to decide what to look at first, not as a promise.
+**This column is not a quality filter: do not pick sheets by it.** In the slab of this folder the sheets above 0.98 are no purer than the rest (only 4 cm² above the line could be judged there). A cut at 0.98, chosen on slabs of PHerc0139, was then tried on PHerc0814 and failed: it left sheets on only 1.7 % of the published papyrus. The column only shows where the program itself was least sure.
 
 ## What is not good
 
