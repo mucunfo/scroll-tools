@@ -140,7 +140,7 @@ def sides(o):
             single = face.decide([sheet], about['um'], volume)[0]
             same = (agree > 0) == single.front
             alone['open' if not single.decided else 'right' if same else 'wrong'] += 1
-            alone['open_with_right_guess'] += same and not single.decided
+            alone['open_with_right_guess'] += int(same and not single.decided)
     with open(f'{folder}/sides.json', 'w') as f:
         json.dump(dict(count=count, alone=alone, sheets=lines), f, indent=1)
     print(o.block, count, 'each sheet alone:', alone, lines[0]['evidence'] if lines else '')

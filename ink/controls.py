@@ -1,6 +1,6 @@
 """The same model where no letter of this page can be: what it draws there is what it invents.
 
-wrong side    the layers read from the back of the sheet
+wrong side    the layers read from the back of the sheet; strong ink can show through
 above, below  half a winding away from the sheet. In a tight scroll that is 60 um, and the network looks 75 um to each side:
               it still sees the ink of this winding or of the next one. `table` says how much, `verdict` leaves such maps out
 shuffled      the right layers cut in columns of 0.3 mm that are put back in random order: same papyrus, no letters
@@ -14,7 +14,7 @@ import score
 import sheet as sheets
 from models import HALF, read_ink
 
-MIXED = 0.3  # likeness above which a map half a winding away shows the ink of a neighbour
+MIXED = 0.25  # likeness above which a control shows real ink; set on PHerc0139 and PHerc0814 (eval/neighbours.py)
 BLOCK = 24  # grid cells on a side, sampled together by `profiles`
 BEYOND = {'um above': 'next winding in', 'um below': 'next winding out'}
 
@@ -236,7 +236,8 @@ def table(maps, um):
 
     Half a winding away there is no empty papyrus to be had in a tight scroll: the network looks 75 um to each side, so it
     can still see the ink of the next winding, or of this one. `repeats_next` is the likeness to the next winding on that
-    side. A map that repeats either by more than MIXED shows real ink and says nothing about what the network invents.
+    side. A map that repeats either by more than MIXED shows real ink and says nothing about what the network invents. The
+    same goes for the wrong side when the ink of this page shows through the papyrus.
     """
     _, page, page_mask = maps[0]
     by_name = {title: (ink, mask) for title, ink, mask in maps}
@@ -252,7 +253,9 @@ def table(maps, um):
             correlation=round(likeness(page, ink, mask & page_mask), 3),
         )
         beyond = next((name for end, name in BEYOND.items() if title.endswith(end)), None)
-        if beyond:
+        if title == 'wrong side':
+            line['mixed'] = line['correlation'] > MIXED
+        elif beyond:
             there, there_mask = by_name[beyond]
             line['repeats_next'] = round(likeness(there, ink, mask & there_mask), 3)
             line['mixed'] = max(line['correlation'], line['repeats_next']) > MIXED

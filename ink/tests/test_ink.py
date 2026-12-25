@@ -352,7 +352,12 @@ def test_a_control_that_shows_the_ink_of_a_neighbour_does_not_vote():
     lines = controls.table([(n, m, mask) for n, m in zip(names, maps)], 10)
     above, below = lines[3], lines[4]
     assert above['score'] > lines[0]['score']  # it would have failed the page
-    assert above['mixed'] and above['repeats_next'] > 0.9 and not below['mixed']
+    assert above['mixed'] and above['repeats_next'] > 0.9 and not below['mixed'] and not lines[1]['mixed']
+    assert controls.verdict(lines)['above_controls']
+
+    maps[1] = text(1)  # ink that shows through the papyrus, more of it than on the page
+    lines = controls.table([(n, m, mask) for n, m in zip(names, maps)], 10)
+    assert lines[1]['score'] > lines[0]['score'] and lines[1]['mixed']
     assert controls.verdict(lines)['above_controls']
 
 
@@ -657,3 +662,17 @@ def test_overlay_writes_as_it_goes_up(tmp_path, monkeypatch):
     assert max(most) >= 9
     boxes = [Volume(tmp_path / n, 0).box((0, 0, 0), (1300, 160, 160)) for n in ('some.zarr', 'all.zarr')]
     assert boxes[0].any() and (boxes[0] == boxes[1]).all()
+
+
+def test_a_run_that_shares_the_machine_is_not_tied_to_a_core(monkeypatch):
+    import openvino as ov
+    from openvino import opset8 as op
+
+    def small(path, tile):
+        x = op.parameter([1, 1, net.DEPTH, tile, tile], np.float32)
+        return ov.Model([op.sigmoid(op.reduce_mean(x, op.constant([1, 2]), False))], [x])
+
+    monkeypatch.setattr(net, 'build', small)
+    monkeypatch.setattr(net.os, 'cpu_count', lambda: 4)
+    tied = {n: net.Net('', 64, threads=n, precision='f32').model.get_property('ENABLE_CPU_PINNING') for n in (1, 2, 4)}
+    assert tied == {1: False, 2: False, 4: True}

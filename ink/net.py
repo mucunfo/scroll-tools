@@ -236,6 +236,8 @@ class Net:
             'INFERENCE_NUM_THREADS': threads,
             'PERFORMANCE_HINT': 'LATENCY',
             'INFERENCE_PRECISION_HINT': precision,
+            # tied to a core only when it has the machine to itself: several runs side by side all sat on the first core
+            'ENABLE_CPU_PINNING': threads >= (os.cpu_count() or 1),
         }
         self.model = core.compile_model(build(path, tile), 'CPU', options)
 
