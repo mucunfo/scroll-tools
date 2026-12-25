@@ -63,6 +63,7 @@ How to read this table:
 - **PHerc0841 w00 is not independent of the tuning.** One tuning page, segment 20260220214732, lies on the same winding of the same scroll. The two surfaces are about 8 voxels apart, and 8 to 13% of the labelled points are the same papyrus. w00 was also looked at once with Reader V3 before the settings were frozen. Take the rows of PHerc1447 as the clean test.
 - **The labels are small.** A page has 0.2 to 2.4 cm2 of labelled papyrus, chosen by the people who drew the labels, mostly where they saw ink. The numbers say little about the rest of the page.
 - A random map has AUC 0.5 and average precision equal to the ink share.
+- **On parts set aside before any code was written** (15 pages, opened once, defaults) the mean AUC is 0.87 on PHerc1667, 0.97 on PHercParis4 and 0.88 on PHerc0139. The model was trained on all three, so this too says that the tool works, not that it reads a new scroll. Details: [HELDOUT.md](../docs/HELDOUT.md).
 
 ![PHerc0841 w00](img/0841.jpg)
 
@@ -103,13 +104,14 @@ If the cues are weak or contradict each other, the side is **not decided**: both
 | Test | Right | Wrong | Not decided |
 |---|---|---|---|
 | 181 sheets traced by [`../sheets`](../sheets) in nine blocks, no umbilicus | 106 | **0** | 19 |
+| sheets traced in the parts set aside, 93 comparisons with a published mesh | 92 | 1 | 0 |
 | pieces of 9 mm of the published windings of PHerc0139, turned over at random, umbilicus only | 116 | **0** | 18 |
 | all windings in 90 random blocks of PHerc0139 (10 to 29 mm), turned over at random, geometry only: blocks | 38 | **0** | 52 |
 | 46 single published meshes of 11 scrolls, one window of 7.5 mm each, no umbilicus | 7 | 1 | 38 |
 
 *Right means: the same side as the front of the published mesh (for PHercParis4, the side towards the published axis). In the first row 56 more sheets have no published mesh to compare with, and the 19 undecided ones are all in three fragments without an axis (PHerc0500P2, PHerc0343P, PHercMANBp). There both sides are read, at twice the cost.*
 
-A single sheet without `--umbilicus` is a weak case: mostly undecided, and one wrong answer in eight (a flat piece of PHerc0500P2). The rule for single sheets was also made stricter after a first run of the last row (7 right, 2 wrong, 37 not decided), so that row is not a clean test. With an axis or with five sheets or more we have not seen a wrong side.
+A single sheet without `--umbilicus` is a weak case: mostly undecided, and one wrong answer in eight (a flat piece of PHerc0500P2). The rule for single sheets was also made stricter after a first run of the last row (7 right, 2 wrong, 37 not decided), so that row is not a clean test. With five sheets or more we have seen one wrong side, in the second row.
 
 `--umbilicus` takes a published `umbilicus.json` or the `index.json` of [`../sheets`](../sheets). The published files are written in voxels of the scan they were drawn on, often another one than you read (PHerc0139: 2.4 um against 9.4 um). The file says which, and the tool converts; a file that does not say is refused until you give `--umbilicus-um`.
 
@@ -133,15 +135,24 @@ The same model, on the same pages, where their letters cannot be:
 
 *AUC against the label of the right sheet. In brackets: share of the labelled points that the model calls ink.* What this shows:
 
-- The letters are gone on the wrong side, in shuffled papyrus and one winding away. The neighbouring windings show other strokes: their own.
+- The letters of the page are gone on the wrong side, in shuffled papyrus and one winding away. The neighbouring windings show their own.
 - 75 um of depth error blurs the letters but does not remove them, so a legible page is not proof of a perfectly placed surface.
 - **The amount of ink proves nothing.** On shuffled papyrus the model still marks 15 to 46% of the labelled points, as blobs, against 24 to 39% on the real pages. Look for strokes and rows.
 
-`--controls` runs the same idea on any page of yours, without a label: wrong side, shuffled papyrus, half a winding above and below, next winding in and out, in one picture and with the correlation to the page in `report.json`. Run it before believing a page.
+`--controls` runs the same idea on any page of yours, without a label: wrong side, shuffled papyrus, half a winding above and below, next winding in and out, in one picture and with the correlation to the page in `report.json`. Look at the wrong side and the shuffled papyrus before believing a page. Two warnings:
+
+- "Half a winding" often shows the neighbouring sheet and its letters, not empty papyrus.
+- The controls cover the window with most ink, and that can be a flooded stretch. If the first map of the picture is not the writing you want to test, they test nothing.
 
 ## Is a sheet traced on a processor good enough to read?
 
-Test: sheets traced without a GPU by [`../sheets`](../sheets) (commit 0f56477) in the blocks of its benchmark that nobody tuned anything on (`role: measure`), read with this tool, then compared point by point with the ink of the published surface, read the same way. A block is 1024 voxels wide, about 1 cm. Two more blocks, 0139-t1 and P4-t1, were used while this test was being written. The tracer was tuned on them, so they are not in the table.
+Mostly. In the parts set aside, at the same labelled points, sheets from [`../sheets`](../sheets) give AUC 0.92 and the published meshes 0.96 (22 comparisons, 17 within 0.05, the worst 0.16 lower). 21% of the labelled papyrus got no sheet.
+
+![The same letters on a traced sheet, on the published mesh and in the label](../docs/heldout_letters_PHercParis4.jpg)
+
+*PHercParis4, set-aside part. Three places where the letters are clear, chosen by us. The model was trained on this scroll.*
+
+An earlier test, without labels: sheets traced without a GPU by [`../sheets`](../sheets) (commit 0f56477) in the blocks of its benchmark that nobody tuned anything on (`role: measure`), read with this tool, then compared point by point with the ink of the published surface, read the same way. A block is 1024 voxels wide, about 1 cm. Two more blocks, 0139-t1 and P4-t1, were used while this test was being written. The tracer was tuned on them, so they are not in the table.
 
 | Block | Sheets of 0.3 cm2 or more | Lie on a published mesh | On the same sheet | On another winding | 6 to 20 voxels off | Ink, r where they touch: median, worst | Ink, r whole sheet: median, worst |
 |---|---|---|---|---|---|---|---|
@@ -181,13 +192,13 @@ Measured on the blocks above, 2 threads, on a machine shared with many other job
 
 *What comes out at the end of the chain: one winding of PHerc0139, 27 cm long, traced on a processor by [`../sheets`](../sheets) and read in one go. Cut into four strips; the end of a strip goes on in the next. Ink in red over the fibres. The model was trained on this scroll.*
 
-**Flooded papyrus.** On some stretches the model calls nearly everything ink, on published meshes too. We do not know why. The winding below came out as the best sheet of all until we looked at it. Now stretches where more than 60% of a 4 mm square is ink are left out of the score, their share is given in the report and the ranking (`flooded`), and there is a warning above 10%. On the 18 pages with published labels the share is 0 to 9%.
+**Flooded papyrus.** On some stretches the model calls nearly everything ink, on published meshes too. We do not know why. The winding below came out as the best sheet of all until we looked at it. Now stretches where more than 60% of a 4 mm square is ink are left out of the score, their share is given in the report and the ranking (`flooded`), and there is a warning above 10%. On the 18 pages with published labels above the share is 0 to 9%; on the 15 set-aside pages it is 0 to 13%, but 31% and 74% on two of PHerc1667.
 
 ![a flooded winding](img/flooded.jpg)
 
 *Another winding of the same scroll. Rows of letters on both sides, and in the middle a stretch that means nothing.*
 
-How far to trust the ranking: not far. On the sheets that can be compared, the score follows the ink of the published mesh only weakly (Spearman 0.26 to 0.51 in the five blocks; -0.30 to 0.38 before flooded stretches were left out). On the four control pages above, shuffled papyrus and the wrong side score 0.2 to 2.0 and the real pages 2.6 to 5.8, but a neighbouring winding scores as high as the page itself: it has its own letters. The score is a reading order, not a detector.
+How far to trust the ranking: not far. On the sheets that can be compared, the score follows the ink of the published mesh only weakly (Spearman 0.26 to 0.51 in the five blocks; -0.30 to 0.38 before flooded stretches were left out). On the four control pages above, shuffled papyrus and the wrong side score 0.2 to 2.0 and the real pages 2.6 to 5.8. **That gap did not hold on the parts set aside.** With 2.6 as the cut, 5 of 74 maps of the wrong side or of shuffled papyrus pass, 31 of 74 maps half a winding away pass, and 9 of 22 traced pages do not. The score is a reading order, not a detector.
 
 ## Cost
 

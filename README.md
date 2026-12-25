@@ -35,9 +35,9 @@ Sheets are `tifxyz` folders and scans are OME-Zarr, the formats of VC3D and of t
 
 ### `sheets/`: a surface prediction, separated into sheets
 
-![A slice of PHerc0139 with every sheet in its own colour](sheets/img/section_0139.jpg)
+![The same letters on a traced sheet, on the published mesh and in the published label](docs/heldout_letters_PHercParis4.jpg)
 
-*PHerc0139, slice 4000: one colour, one sheet. This is the slab on which the tool was tuned; [slabs it had not seen](sheets/README.md#slabs-it-had-not-seen) are worse.*
+*Do the sheets keep the letters? PHercParis4, a part [set aside](docs/HELDOUT.md) before we wrote any code. Left: a sheet from `sheets/`. Middle: the published mesh. Right: the published label. Same ink model, trained on this scroll. We chose places where the letters are clear.*
 
 ### `restack/`: a finished spiral fit, with every turn on its own sheet
 
@@ -55,13 +55,13 @@ Sheets are `tifxyz` folders and scans are OME-Zarr, the formats of VC3D and of t
 
 | | on real data | against | where it does not win |
 |---|---|---|---|
-| `sheets/` | nine blocks of 1 cm from seven scrolls, drawn by lot, rules frozen first: covers **68 %** of the published reference, in 63 s of processor time per block | official track graph 45 % in 471 s, GrowPatch 13 % in 513 s | purity is a draw with the track graph (97.4 % against 96.8 %), and it fails on PHerc0841. In two unseen slabs across a scroll purity is about 91 % |
+| `sheets/` | nine blocks of 1 cm from seven scrolls, drawn by lot, rules frozen first: covers **68 %** of the published reference, in 63 s of processor time per block. 14 blocks set aside before any code: **81 %** | official track graph 45 % in 471 s, GrowPatch 13 % in 513 s. Set aside: 57 % and 31 % | purity is a draw with the track graph (97.4 % against 96.8 %; set aside, 99.2 % against 98.4 %). In two unseen slabs across a scroll it is about 91 %. It fails on PHerc0841, and it misses half of the papyrus with the published letters of PHerc0306B |
 | `restack/` | 59 pages of three scrolls, ink against published labels: mean AUC **0.958**, 0.918 on the fit. The whole published fit of PHerc0814 (1,167 cm², a quarter of the height of the scroll): **46.3 %** of the reference points on their own turn, 20.6 % in the fit | our own point-by-point snap: 0.922 and 33.9 % | most pages do not change (23 better, 2 worse, 34 the same), and one band of PHercParis4 gives most of the gain. Some points that were right end up wrong: 6 % to 15 % on a good fit, more on poor ones. On hand-traced fibres its lead over the snap is not significant |
-| `ink/` | six pages of two scrolls that the model had not seen: mean AUC **0.84** against published labels; 12 to 16 processor seconds per cm² on a server processor, about four times that on a laptop | the same page in ONNX Runtime with INT8: same AUC, 4 to 16 times the processor time | the model is not ours. It sometimes calls a whole area ink; the tool only marks that |
+| `ink/` | six pages of two scrolls that the model had not seen: mean AUC **0.84** against published labels. On our own sheets, set-aside parts: **0.92**, against 0.96 on the published meshes. 12 to 16 processor seconds per cm² on a server processor, about four times that on a laptop | the same page in ONNX Runtime with INT8: same AUC, 4 to 16 times the processor time | the model is not ours. It sometimes calls a whole area ink; the tool only marks that. Its writing score sorts pages and does not detect letters |
 
-Each folder has its own README with every table, the bad cases, the pictures and the commands that make them again.
+Each folder has its own README with every table, the bad cases, the pictures and the commands that make them again. The parts set aside have [a page of their own](docs/HELDOUT.md).
 
-What we have **not** done: take a whole large scroll from the scan to the letters (the largest scroll cut into sheets from end to end is PHercMAN5, 403 cm²), or fit a spiral to the output of `sheets/`.
+The largest scroll cut into sheets so far is PHerc0175A: 5,072 cm² in six slabs, 4.2 hours on a desktop computer, purity unknown. What we have **not** done: take a whole large scroll from the scan to the letters, or fit a spiral to the output of `sheets/`.
 
 ## Credits
 

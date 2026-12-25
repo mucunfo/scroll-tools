@@ -20,7 +20,7 @@ Mean over the nine blocks, each with the same weight, and the worst of the nine.
 *Area judged*: the share of the patch area that lies on trusted reference. Purity is known only there: 344 of the 564 sheets were not judged at all. *Off the layer*: the share of the area more than 4 voxels
 (about 40 µm) from the layer the patch is on. Published meshes sit on one face of the papyrus and the prediction runs nearer the middle, so none of the methods gets near zero.
 
-**What sheets does better:** it covers more of the reference than every rival on each of the nine blocks, 68 % against 45 % for the best of them, with less than a seventh of the processor time. A processor hour gives 13 times the area. Its pieces are larger: 8.1 cm² per block
+**What sheets does better:** it covers more of the reference than every rival on each of the nine blocks (on the [14 blocks set aside before any code](../../docs/HELDOUT.md) it loses one), 68 % against 45 % for the best of them, with less than a seventh of the processor time. A processor hour gives 13 times the area. Its pieces are larger: 8.1 cm² per block
 in patches of 0.5 cm² or more, against 1.9 for GrowPatch and 0.8 for the track graph.
 
 **Where it does not win:**

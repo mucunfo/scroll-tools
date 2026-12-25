@@ -2,7 +2,7 @@
 
 One command reads the published surface prediction of a scroll (`surface-m7`) and writes the papyrus as separate sheets, one
 `tifxyz` folder each, with an index: area, confidence, winding number, and which sheet lies on which. It works on a block, on a slab through the scroll or on a whole scan.
-The largest run so far is a small scroll from end to end: PHercMAN5, 7910 slices, 403 cm² in 999 sheets, an hour and a half on 2 threads.
+The largest run so far is PHerc0175A, a scroll of 11 cm, in six slabs: 5,072 cm² in 10,116 sheets, 4.2 hours on a desktop computer.
 
 ![A slice of PHerc0139 with every sheet in its own colour](img/section_0139.jpg)
 
@@ -39,13 +39,26 @@ the nine blocks and the worst of them:
 
 - *Purity* is the share of a sheet that stays on one winding. It is known only where published meshes exist: *area judged*. The other four fifths of our area are not checked by anybody.
 - *Off the layer* is the share of the area more than 4 voxels (about 40 µm) from the layer that the sheet is on.
-- On each of these nine blocks sheets covers more of the reference than every rival, for about a seventh of the processor time. The dense track graph was still gaining when its time was up.
+- sheets covers more than every rival on each of these nine blocks, for about a seventh of the processor time. The dense track graph was still gaining when its time was up.
 - **Its purity is no better than that of the track graph**: ahead on four blocks, behind on five.
 - **Larger sheets are less pure.** In patches of 0.5 cm² or more it is 94.7 % on average and 79.3 % in the worst block, and 21 of 67 are mixed.
 - **On PHerc0841 it fails.** Purity 91.2 % with 6 of 11 judged sheets mixed, against 99.5 % and 1 of 15 for the track graph (only 0.9 cm² of ours could be judged). That is one of four [extra blocks](bench/README.md#four-more-blocks) from outside the main draw.
 - On four other blocks the published patches of ATLAS-30K are purer than ours (99.1 % against 93.5 %, with 23 % of the reference covered against 83 %).
 
 Every block, the settings of the rivals, pictures and the command behind each table are in [bench/](bench/README.md).
+
+**On papyrus set aside before we wrote any code**, 14 blocks of PHerc1667, PHercParis4 and PHerc0139, opened once: 81 % of the reference covered with 99.2 % purity in 46 s, against 57 %, 98.4 % and 451 s for the dense track graph and 31 %, 94.9 % and 494 s for GrowPatch.
+It covers more than both on 13 of the 14 blocks and less than both on one. All blocks: [HELDOUT.md](../docs/HELDOUT.md).
+
+### Can the sheets be read?
+
+![The same letters on a traced sheet, on the published mesh and in the published label](../docs/heldout_letters_PHercParis4.jpg)
+
+*PHercParis4, set-aside part, same ink model on both. Three places where the letters are clear, chosen by us. The model was trained on this scroll.*
+
+At the same labelled points of the set-aside parts, our sheets give a mean ink AUC of 0.92 and the published meshes 0.96. 17 of 22 comparisons are within 0.05, the worst is 0.16 lower, and 21 % of the labelled papyrus got no sheet.
+
+**It can lose the very place with the writing.** At the published letters of PHerc0306B (slices 9216 to 9921) the prediction has 97 % of the points and our sheets have 51 %. The line that can be read on the published mesh cannot be read on ours.
 
 ![One block with the reference, sheets, the track graph and GrowPatch](bench/img/1447-1_cut.jpg)
 
@@ -61,13 +74,16 @@ Every x and y of the slices given, sheets of 0.1 cm² or more. Purity is given t
 | PHerc0139, 1728 to 2880 | no | 293 cm² in 517 | 16 cm² in 3 | 6.3 cm² | **91.5 %**, 86.6 % | 83 of 132 | 56 cm² (19 %) |
 | PHerc0139, 7488 to 8640 | no | 477 cm² in 808 | 66 cm² in 8 | 12.3 cm² | **90.7 %**, 83.0 % | 57 of 115 | 56 cm² (12 %) |
 | PHerc0343P, **the whole scan**, a fragment | no | 94 cm² in 198 | none | 2.4 cm² | **97.7 %**, 96.4 % | 6 of 37 | 15 cm² (16 %) |
+| PHerc0175A, **the whole scroll in six slabs** | no | 5,072 cm² in 10,116 | 155 sheets | 19.0 cm² | no reference | - | - |
 | PHercMAN5, **the whole scroll** | no | 403 cm² in 999 | 71 cm² in 12 | 9.5 cm² | no reference | - | - |
 | PHerc0826, 8064 to 10368 | yes, by eye | 353 cm² in 1232 | none | 2.9 cm² | no reference | - | - |
 | PHerc0813, 12096 to 13248 | yes, by eye | 317 cm² in 1094 | 14 cm² in 3 | 5.7 cm² | no reference | - | - |
 
 The first PHerc0139 row is the **best case**: the program was tuned on it. The other two slabs of that scroll were chosen after the program was finished, one by a second AI agent that reviewed it and one by lot, and they are clearly worse: about 91 % purity instead of
-96 %, more than half of the judged sheets mixed instead of 39 %, and far less area in sheets of 4 cm² or more. Of the largest sheet of the last slab (12.3 cm²) only 0.6 cm² could be judged, and less than half of that lies on one winding.
+96 %, and about half or more of the judged sheets mixed instead of 39 %. Of the largest sheet of the last slab (12.3 cm²) only 0.6 cm² could be judged, and less than half of that lies on one winding.
 A sheet counts as mixed when 5 % of its judged area is on another winding. Half of the mixed sheets have about 80 % or more of it on one winding; in the three slabs, one in four to one in seven has less than 60 %.
+
+PHerc0175A: 12,748 slices of 8.64 µm in slabs of 2,304 (the last has 1,228). 1,014 sheets have 1 cm² or more. No sheet crosses from one slab to the next. A small part is not papyrus: in the last slab two sheets of 18 cm² each lie in the empty space around the scan.
 
 PHerc0826 and PHerc0813 are crushed and have no published segments, so **their purity is not known**. The checks there are the look of the layers in the CT and the
 axis, which the program finds by itself. In PHerc0813 it lies 19 to 102 voxels (0.2 to 1 mm) from the hand-made umbilicus. In PHerc0826 it lies 484 to 728 voxels (5 to 7 mm)
@@ -92,7 +108,7 @@ python bench/strip.py PHerc0139 out/0139b/sheets --z 7488:8640      # the purity
 ![The largest sheet of the run, in the scroll and opened](img/opened_0139.jpg)
 
 *The largest sheet of the tuning slab, still rolled (red) and opened: 28.4 cm², 27 cm along the papyrus. Nobody drew, clicked or corrected anything. Where published
-windings exist and can be trusted (13.1 of its 28.4 cm²), 99.7 % of it follows them. **It is the largest sheet we have and purer than most**, and it comes from the slab on which the program was tuned. The largest sheet of the two unseen slabs has 12.3 cm².*
+windings exist and can be trusted (13.1 of its 28.4 cm²), 99.7 % of it follows them. It is purer than most.*
 
 ### Slabs it had not seen
 
@@ -123,10 +139,10 @@ In the white box of the second slice the prediction itself is broken: it draws p
 | PHerc0813, 12096 to 13248, crushed | 47 min | not kept | 2.1 GB | 2.0 GB | |
 | PHerc0343P, whole scan (5179 x 3289 x 3289) | 46 min | 30 min | 0.6 GB | 1.7 GB | 6 starts |
 | PHercMAN5, whole scroll (7910 x 4374 x 4374) | 90 min | 71 min | 2.0 GB | 1.9 GB | 10 starts |
+| PHerc0175A, six slabs, on a desktop (Ryzen 7 5700X) | 4.2 h | 9.9 h | not kept | 3.1 GB | other work ran in between |
 
 - **Memory by threads**, on a block of 1024³ voxels (0139-t1): 0.54 GB with 1 thread, 0.81 with 2, 1.35 with 4. A slab across a scroll takes more, see the table; with 4 threads we measured only blocks.
 - The time grows in proportion to the volume that holds papyrus. The solve keeps a few numbers for every piece of the scroll. We tested that part with 16,128 slices (31 million pieces, the PHerc0826 slab stacked seven times, with ready winding numbers): 1.3 GB.
-- **A whole large scroll was not run.** For PHerc0139 (20,974 slices) we estimate from the slabs 14 to 19 hours on 2 threads (9 to 11 hours of processor time), and up to 15 GB of disk for the work folder.
 - `out/cost.json` adds up all starts of a run (seconds, processor seconds, bytes read, peak memory, `starts`), also the ones that were killed.
 
 ## Output
@@ -202,9 +218,11 @@ Neither ThaumatoAnakalyptor nor the spiral fit was run here, so this is what the
 
 - It separates what the prediction shows. Where the model fused two layers or left a hole, the sheet ends.
 - In pressed places it leaves large areas without a sheet, and its sheets there slip to the neighbour more often (see the unseen slabs).
+- It needs room. In cubes of 384 voxels it covered 58 % of the reference, and once nothing; GrowPatch covers more there if small pieces count. Give it 640 voxels or more.
+- Where the prediction marks something in the empty space around the scan, it makes sheets of that too.
 - The prediction decides where the surface lies in the papyrus; use `restack/` or `snap/` to move it onto the ink.
 - Winding numbers count from an arbitrary zero and may differ by a constant between parts of a scroll that nothing connects.
-- In a box without the scroll axis, and in some crushed scrolls, the handedness cannot be told from the data. The winding numbers may then run the other way. `--set spin=1` or `--set spin=-1` fixes it by hand.
+- The winding sense is decided anew in every run and can disagree between slabs of one scroll. In a box without the axis, and in some crushed scrolls, it cannot be told from the data at all. The winding numbers may then run the other way. If you know the sense, `--set spin=1` or `--set spin=-1` fixes it.
 
 ## Pictures
 
