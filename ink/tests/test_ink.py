@@ -605,9 +605,10 @@ def test_overlay_of_turned_other_and_moved_pages(tmp_path, run):
             a = Volume(out, 0).box((0, 0, 0), (160, 160, 160))
             z, y, x = np.nonzero(a > 200)
             assert len(z) and abs(z.mean() - 64.5) < 0.6 and z.min() >= 58 and z.max() <= 71, (extra, other)
-            # the front looks to the axis: 4 voxels along the normal is a radius of 56
+            # the front looks to the axis: 4 voxels along its normal is a radius of 56, along that of the back 64
             radius = np.hypot(y - CENTRE, x - CENTRE).mean()
-            assert abs(radius - (56 if '--depth' in extra else 60)) < 0.6
+            deep = -4 if report(tmp_path / f'o{i}')['face'] == 'front' else 4
+            assert abs(radius - 60 - (deep if '--depth' in extra else 0)) < 0.6
 
 
 def test_overlay_refuses_a_page_that_is_off_its_sheet(tmp_path):

@@ -43,19 +43,24 @@ A `tifxyz` grid has a front and a back, and the file does not say which one carr
 3. A scroll is rolled with the writing inside. Going once around any winding, crushed or not, the papyrus turns by 360 degrees towards its inside.
 4. `--umbilicus` gives the scroll axis, when it is known: the written side looks towards it.
 
-If the cues are weak or contradict each other, the side is **not decided**: both sides are read and saved (`NAME.png`, `NAME_other_side.png`), and the picture, the report and the ranking say so.
+If the cues are weak or contradict each other, the side is **not decided**: both sides are read and saved (`NAME.png`, `NAME_other_side.png`), and the picture, the report and the ranking say so. `NAME.png` is then the side the density leans to.
+
+**Reading a sheet again.** A sheet read alone has fewer cues than in its batch. `--face-from OUT` (the output folder of the batch, of one sheet, or a `report.json`) keeps the side that was decided there. The `NAME.tifxyz` that this tool writes remembers its side by itself.
 
 | Test | Right | Wrong | Not decided |
 |---|---|---|---|
-| 181 sheets traced by [`../sheets`](../../sheets) in nine blocks, no umbilicus | 106 | **0** | 19 |
+| 361 sheets traced by [`../sheets`](../../sheets) in 13 blocks, no umbilicus, each block decided together | 110 | **0** | 82 |
 | sheets traced in the parts set aside, 93 comparisons with a published mesh | 92 | 1 | 0 |
 | pieces of 9 mm of the published windings of PHerc0139, turned over at random, umbilicus only | 116 | **0** | 18 |
 | all windings in 90 random blocks of PHerc0139 (10 to 29 mm), turned over at random, geometry only: blocks | 38 | **0** | 52 |
-| 46 single published meshes of 11 scrolls, one window of 7.5 mm each, no umbilicus | 7 | 1 | 38 |
+| 46 single published meshes of 11 scrolls, one window of 7.5 mm each, no umbilicus | 2 | 0 | 44 |
 
-*Right means: the same side as the front of the published mesh (for PHercParis4, the side towards the published axis). In the first row 56 more sheets have no published mesh to compare with, and the 19 undecided ones are all in three fragments without an axis (PHerc0500P2, PHerc0343P, PHercMANBp). There both sides are read, at twice the cost.*
+*Right means: the same side as the front of the published mesh (for PHercParis4, the side towards the published axis). In the first row 169 more sheets have no published mesh to compare with, and the 82 undecided ones are all in six blocks (PHercParis4, PHerc0500P2, PHerc0343P, PHerc0009B, PHerc0841, PHerc1447). There both sides are read, at twice the cost.*
 
-A single sheet without `--umbilicus` is a weak case: mostly undecided, and one wrong answer in eight (a flat piece of PHerc0500P2). The rule for single sheets was also made stricter after a first run of the last row (7 right, 2 wrong, 37 not decided), so that row is not a clean test. With five sheets or more we have seen one wrong side, in the second row.
+A single sheet without `--umbilicus` is a weak case: mostly undecided (2 right, none wrong, 44 not decided of 46 published meshes). With five sheets or more we have seen one wrong side, in the second row.
+
+Until December 2026 the density could decide for a single sheet when the local bend agreed. That was too bold. On 59 sheets decided that way 6 came out on the wrong side, 5 of them in one crushed block of PHerc1447, all with clear density and clear bend. Now a single sheet is decided by an axis or by a bend through half a circle, and
+otherwise both sides are read. The better guess also changed: it used to be the front of the grid, right for 78% of 102 undecided sheets traced by [`../sheets`](../../sheets) in eight blocks; the side the density leans to is right for 91% (88% of 137 with four more blocks).
 
 `--umbilicus` takes a published `umbilicus.json` or the `index.json` of [`../sheets`](../../sheets). The published files are written in voxels of the scan they were drawn on, often another one than you read (PHerc0139: 2.4 um against 9.4 um). The file says which, and the tool converts; a file that does not say is refused until you give `--umbilicus-um`.
 
@@ -74,19 +79,28 @@ The same model, on the same pages, where their letters cannot be:
 | 75 um further in | 0.630 (11%) | 0.770 (26%) | 0.837 (30%) | 0.818 (37%) |
 | 75 um further out | 0.737 (12%) | 0.684 (23%) | 0.545 (2%) | 0.763 (30%) |
 | shuffled papyrus (0.3 mm columns) | 0.466 (15%) | 0.530 (22%) | 0.510 (24%) | 0.520 (46%) |
-| next winding in | 0.514 (4%) | 0.547 (17%) | 0.482 (9%) | 0.544 (25%) |
-| next winding out | 0.466 (4%) | 0.447 (18%) | 0.461 (3%) | 0.556 (24%) |
+| half a winding in | 0.768 (16%) | 0.863 (26%) | 0.879 (33%) | 0.912 (40%) |
+| half a winding out | 0.806 (21%) | 0.769 (23%) | 0.626 (10%) | 0.910 (37%) |
+| next winding in | 0.471 (4%) | 0.656 (23%) | 0.614 (17%) | 0.670 (37%) |
+| next winding out | 0.586 (3%) | 0.582 (22%) | 0.479 (1%) | 0.637 (25%) |
 
 *AUC against the label of the right sheet. In brackets: share of the labelled points that the model calls ink.* What this shows:
 
-- The letters of the page are gone on the wrong side, in shuffled papyrus and one winding away. The neighbouring windings show their own.
+- The letters are gone on the wrong side and in shuffled papyrus. One winding away mostly: 0.47 to 0.67. In a tight scroll the next sheet is only 100 to 130 um off, so a trace of this one is left between its own strokes.
+- Half a winding away they are still there (0.63 to 0.91). That map is no empty control, see below.
 - 75 um of depth error blurs the letters but does not remove them, so a legible page is not proof of a perfectly placed surface.
 - **The amount of ink proves nothing.** On shuffled papyrus the model still marks 15 to 46% of the labelled points, as blobs, against 24 to 39% on the real pages. Look for strokes and rows.
 
-`--controls` runs the same idea on any page of yours, without a label: wrong side, shuffled papyrus, half a winding above and below, next winding in and out, in one picture and with the correlation to the page in `report.json`. Look at the wrong side and the shuffled papyrus before believing a page. Two warnings:
+`--controls` runs the same idea on any page of yours, without a label: wrong side, shuffled papyrus, half a winding above and below, next winding in and out, in one picture and with the correlation to the page in `report.json`. Run it before believing a page. It looks at one window of 13 mm: the one with most pieces of letter
+size outside flooded papyrus, or the one you point at with `--window Y0 Y1 X0 X1`, in pixels of `NAME_ink.tif`. Where the written side is not decided, the controls are for the side that looks more like writing (`side` in the report).
 
-- "Half a winding" often shows the neighbouring sheet and its letters, not empty papyrus.
-- The controls cover the window with most ink, and that can be a flooded stretch. If the first map of the picture is not the writing you want to test, they test nothing.
+**Half a winding away is not empty papyrus.** In a tight scroll it is about 60 um, and the network looks 75 um to each side. On pages of PHerc0139, PHerc0814 and PHerc0841 with letters drawn on neighbouring windings, such a map shows the letters of this winding in 88% of 48 comparisons and those of the next one in 57% of 44 (AUC over 0.65). The wrong side does in 2 of 24, both on one page where the ink shows through the papyrus.
+
+So the report says how much of the real ink each control repeats (likeness: correlation after a small blur). Above 0.25 a control is marked `mixed` and does not count in `above_controls`, which says whether the page looks more like writing than every other control. The cut is the middle of the gap on PHerc0139 and PHerc0814. On PHerc0841, which had no part in it, every map half a winding away lies above (0.40 or more) and every wrong side below (0.07 at most here, 0.22 on the pages of an earlier trial). In a tight scroll the wrong side and shuffled papyrus are therefore often the only two that vote.
+
+**Correction, December 2026.** The distance between windings used to come out about twice too large (within 25% of the true one on 6% of 80 windows). So "half a winding" landed on the next winding, and "next winding" two windings away. Measured again on 80 other pages, 20 in each scroll: within 25% on 65% (PHerc0139), 90% (PHerc0814), 100% (PHerc0841) and 90% (PHerc1451, which had no part in choosing the method). The table and the picture above are measured with the corrected distance.
+
+`--controls` looks for the next winding only around its window. The offsets are the same to the last voxel as from the whole sheet on 19 pages (3 to 11 cm2), for a median of 67% of the processor time: 28% on the largest page, no gain on small ones.
 
 ## Traced sheets against published meshes, without labels
 
@@ -120,12 +134,13 @@ On some stretches the model calls nearly everything ink, on published meshes too
 
 *Another winding of the same scroll. Rows of letters on both sides, and in the middle a stretch that means nothing.*
 
-How far to trust the ranking: not far. On the sheets that can be compared, the score follows the ink of the published mesh only weakly (Spearman 0.26 to 0.51 in the five blocks; -0.30 to 0.38 before flooded stretches were left out). On the four control pages above, shuffled papyrus and the wrong side score 0.2 to 2.0 and the real pages 2.6 to 5.8. **That gap did not hold on the parts set aside.** With 2.6 as the cut, 5 of 74 maps of the wrong side or of shuffled papyrus pass, 31 of 74 maps half a winding away pass, and 9 of 22 traced pages do not. The score is a reading order, not a detector.
+How far to trust the ranking: not far. On the sheets that can be compared, the score follows the ink of the published mesh only weakly (Spearman 0.26 to 0.51 in the five blocks; -0.30 to 0.38 before flooded stretches were left out). On the four control pages above, shuffled papyrus and the wrong side score 0.2 to 2.0 and the real pages 2.6 to 5.8. **That gap did not hold on the parts set aside.** With 2.6 as the cut, 5 of 74 maps of the wrong side or of shuffled papyrus pass, 31 of 74 maps half a winding away pass, and 9 of 22 traced pages do not. The score is a reading order, not a detector. A harder test, with false alarms per 100 cm2 and a small letter network beside it: [RANKING.md](RANKING.md).
 
 ## Cost
 
 Processor seconds on 2 threads of a 2.1 GHz Xeon with AMX, on a busy machine.
 
+For many sheets, run several processes with `--threads 1`: four of them read 15.2 tiles a second on 4 cores (5.2 before December 2026, when all of them sat on the same core), one process with 2 threads 7 to 10.
 | Page | Size, step of the mesh | Processor s per cm2 | Peak memory |
 |---|---|---|---|
 | the example of the README | 4.2 cm2, 20 voxels | 12.7 | 1.8 GB |

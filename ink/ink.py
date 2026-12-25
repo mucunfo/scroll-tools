@@ -45,10 +45,15 @@ def voxel_um(path, level):
     return float(found.group(1)) * 2**level if found else None
 
 
-def turned_window(window, shape):
-    """(row0, row1, col0, col1) of the same place on the page turned by 180 degrees"""
+def grid_size(sheet):
+    """Pixels between the first and the last points of the grid: the page as --turn writes it."""
+    return tuple(round((n - 1) * sheet.step) for n in sheet.valid.shape)
+
+
+def turned_window(window, size):
+    """(row0, row1, col0, col1) of the same place on the page turned by 180 degrees; size: `grid_size` of its sheet"""
     row0, row1, col0, col1 = window
-    return shape[0] - row1, shape[0] - row0, shape[1] - col1, shape[1] - col0
+    return size[0] - row1, size[0] - row0, size[1] - col1, size[1] - col0
 
 
 def mirrored(values, step):
@@ -163,7 +168,7 @@ class Reader:
         if not side.front:
             sheet = sheet.turned_over()
         sheet = self.lay_out(sheet, info)
-        window = self.control_window(sheets.page_size(sheet))  # a wrong --window stops here, not after an hour of reading
+        window = self.control_window(sheet)  # a wrong --window stops here, not after an hour of reading
         os.makedirs(out, exist_ok=True)
 
         key = self.run_key(path, side)
@@ -262,17 +267,17 @@ class Reader:
         caption = f'{name}, controls: same model, same display window, where the letters of this page cannot be'
         figure.panel(tiles, um, 4, 460, caption).save(f'{out}/{name}_controls.png')
         window = mirrored_window(window, mask.shape, sheet.step) if other else window
-        window = turned_window(window, mask.shape) if o.turn else window
+        window = turned_window(window, grid_size(sheet)) if o.turn else window
         about = dict(side='other side' if other else 'page', window=[int(v) for v in window], winding_um=round(spacing))
         return dict(about, maps=found, **controls.verdict(found))
 
-    def control_window(self, shape):
+    def control_window(self, sheet):
         """--window in pixels of the page as it was laid out, or None. With --turn the reader sees the page turned."""
         if not self.options.window:
             return None
-        height, width = shape
+        height, width = sheets.page_size(sheet)
         window = self.options.window
-        row0, row1, col0, col1 = turned_window(window, shape) if self.options.turn else window
+        row0, row1, col0, col1 = turned_window(window, grid_size(sheet)) if self.options.turn else window
         row0, row1, col0, col1 = max(row0, 0), min(row1, height), max(col0, 0), min(col1, width)
         if row1 - row0 < 64 or col1 - col0 < 64:
             raise SystemExit(f'--window: less than 64 pixels of it are on the page, which is {height} x {width}')
@@ -284,7 +289,7 @@ class Reader:
         o, um = self.options, self.um
         mask = page.mask
         # the grid ends one step before the page does: turning the whole page would shift it against NAME.tifxyz
-        ends = tuple(slice(0, round((n - 1) * sheet.step)) for n in sheet.valid.shape)
+        ends = tuple(slice(0, n) for n in grid_size(sheet))
         turn = (lambda a: a[(...,) + ends][..., ::-1, ::-1]) if o.turn else (lambda a: a)
         if page.layers is not None:
             layers = turn(page.layers)

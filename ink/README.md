@@ -112,18 +112,18 @@ A `tifxyz` grid has a front and a back, and the file does not say which one carr
 
 | | right | wrong | not decided |
 |---|---|---|---|
-| sheets traced by our tool, two tests | 198 | 1 | 19 |
+| sheets traced by our tool, two tests | 202 | 1 | 82 |
 | random blocks of published windings, geometry only | 38 | 0 | 52 |
-| single published meshes, no umbilicus | 7 | 1 | 38 |
+| single published meshes, no umbilicus | 2 | 0 | 44 |
 
-So give it a group, or the axis. For a published mesh use `--face front`: the front was the written side in every one we could check. [How it works, and each test](eval/DETAILS.md#which-side-is-written).
+So give it a group, or the axis. A sheet that you read again on its own keeps the side of its batch with `--face-from OUT`. For a published mesh use `--face front`: the front was the written side in every one we could check. [How it works, and each test](eval/DETAILS.md#which-side-is-written).
 
 ## Does it invent letters?
 
-`--controls` reads the same page where its letters cannot be: the wrong side, shuffled papyrus, half a winding away, the next winding. On four pages with labels the letters of the page were gone on the wrong side, in shuffled papyrus and one winding away. But **the amount of ink proves nothing**: shuffled papyrus still gets blobs. Look for strokes and rows, and look at the wrong side and the shuffled papyrus before believing a page.
+`--controls` reads the same page where its letters cannot be: the wrong side, shuffled papyrus, half a winding away, the next winding. On four pages with labels the letters of the page were gone on the wrong side and in shuffled papyrus. But **the amount of ink proves nothing**: shuffled papyrus still gets blobs. Look for strokes and rows.
 
-- "Half a winding" often shows the neighbouring sheet and its letters, not empty papyrus.
-- The controls cover the window with most ink, and that can be a flooded stretch, where the model calls nearly everything ink. Then they test nothing.
+- Half a winding away is not empty papyrus: in a tight scroll the network still sees this sheet or the next. The report measures how much each control repeats, marks it `mixed`, and leaves it out of the verdict `above_controls`.
+- The controls look at one window of 13 mm: the one with most pieces of letter size outside flooded stretches, or yours with `--window Y0 Y1 X0 X1` (pixels of `NAME_ink.tif`).
 
 [The controls, with their numbers](eval/DETAILS.md#does-it-invent-letters).
 
@@ -135,8 +135,8 @@ python ink.py batch folder_of_tifxyz SCAN.zarr -o out --hours 9
 
 - Every sheet gets its folder as soon as it is done. Kill it at any moment and run the same command again: it goes on where it stopped. A sheet that fails leaves `error.txt` and does not stop the others. A finished sheet is read again when an option, the axis, the model or the sheet itself has changed.
 - A sheet in several pieces is read whole: every piece over `--min-piece-cm2` (0.05) is put near its place on one page. `area_not_read` says what was left out.
-- `ranking.html` and `ranking.csv` sort the sheets by how much they look like writing: strokes of pen width, pieces of letter size, rows along the fibres. **The score is a reading order, not a letter detector.** In the parts set aside, 5 of 74 maps of the wrong side or of shuffled papyrus score as high as our weakest written page did, and 9 of 22 traced pages score lower.
-- Speed: 112 to 197 cm2 per hour on 2 threads of a server processor shared with other jobs.
+- `ranking.html` and `ranking.csv` sort the sheets by how much they look like writing: strokes of pen width, pieces of letter size, rows along the fibres. **The score is a reading order, not a letter detector.** On windows of four scrolls that nobody tuned on, it gives about 15 false alarms per 100 cm2 when half of the known writing is kept, and 38 on badly traced sheets ([test](eval/RANKING.md)). In the parts set aside, 5 of 74 maps of the wrong side or of shuffled papyrus score as high as our weakest written page did, and 9 of 22 traced pages score lower.
+- Speed: 112 to 197 cm2 per hour on 2 threads of a server processor shared with other jobs. For more, run several batches side by side with `--threads 1`: four of them read 15 tiles a second on 4 cores, one with 2 threads 7 to 10.
 
 ![one traced winding](img/winding.jpg)
 
