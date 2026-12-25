@@ -20,6 +20,8 @@ the tuning scrolls; the test scrolls are scored once, with whatever was frozen.
 **Number.** Share of the windows with writing that score above the 99th percentile of the windows without, all test scrolls together, against *front* (main number), *back* and *bad sheets*. 95 % interval: 2000 draws of whole
 blocks of 1024 voxels, the same draws for every score, so that differences have an interval too.
 
+**False alarms.** For the same scores: how many windows without writing a person has to look at per 100 cm² of papyrus, at the level that keeps half of the windows with writing, and at the level that keeps four fifths. Given for each scroll and for all.
+
 **A score wins** if the interval of its difference to the score of today, on the main number, stays above zero, and it does not lose on *back* or *bad sheets*. Otherwise the README says that nothing won.
 
 **Not read:** the z ranges and scrolls kept for a final test (see `hold_out` in the lists).
