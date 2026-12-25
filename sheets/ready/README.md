@@ -28,7 +28,7 @@ URL=https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com
 vc_render_tifxyz -v $URL/PHerc0139/volumes/20250728140407-9.362um-1.2m-113keV-masked.zarr -s PHerc0139-7488-8640/s00001 -g 0 --scale 1 --strict-scale --tif-output s00001
 ```
 
-- **VC3D:** open a project on that volume, then *Import from Folder*: one of these folders, *tifxyz surfaces*, bind to the active volume, scale 1. We took these steps from the source code of VC3D and did not try the dialog.
+- **VC3D** (tried with VC3D 54e1f07 of 25 December 2026: all 450 open, bound to their volume; we looked at two or three of each folder, and their lines lie on the papyrus in the slices): *File > Open Data Catalog...*, the scroll, *Create Project...*, tick that volume, *Create and Open*. Then *File > Stores > Import from Folder...*: *tifxyz surfaces*, one of these folders, *New* for the UUID namespace, *Bind to the active volume* ticked, scale 1. New to it? [Step by step](../../docs/VC3D_QUICKSTART.md). A copy of these folders from before this line was written is refused: the text field `coordinates` of `meta.json` is now `voxels_of`, nothing else has changed.
 - **Ink:** `python ../../ink/ink.py batch PHerc0139-7488-8640 VOLUME -o out` reads them all.
 
 ## Make them again

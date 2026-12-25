@@ -116,6 +116,15 @@ class Spiral(unittest.TestCase):
             a = {f.stem: read_tiff(f) for f in d.glob('*.tif')}; self.assertEqual(set(a), {'x', 'y', 'z', 'confidence'}); self.assertEqual(len({v.shape for v in a.values()}), 1); ok = a['x'] > 0; self.assertTrue(((a['x'] == -1) | ok).all())
             for k, c in enumerate('xyz'): self.assertAlmostEqual(m['bbox'][0][k], a[c][ok].min(), delta=.01); self.assertAlmostEqual(m['bbox'][1][k], a[c][ok].max(), delta=.01)
 
+    def test_ready_opens_in_vc3d(self):
+        """the 450 sheets of ../ready: no text in "coordinates", four tifs of one shape, the voxels where meta.json says"""
+        import tifffile
+        ready = sorted(pathlib.Path(__file__).parents[1].glob('ready/*/s*')); self.assertEqual(len(ready), 450)
+        for d in ready:
+            m = json.loads((d / 'meta.json').read_text()); self.assertIn(m['volume'] + ', level 0', m['voxels_of']); self.assertNotIn('coordinates', m); self.assertEqual(m['uuid'], d.name)
+            x, y, z, c = (tifffile.imread(d / f'{k}.tif') for k in ('x', 'y', 'z', 'confidence')); self.assertEqual({x.shape, y.shape, z.shape}, {c.shape}); self.assertEqual({v.dtype for v in (x, y, z, c)}, {np.dtype('f4')}); ok = x > 0
+            for k, v in enumerate((x, y, z)): self.assertAlmostEqual(m['bbox'][0][k], v[ok].min(), delta=.3); self.assertAlmostEqual(m['bbox'][1][k], v[ok].max(), delta=.3)
+
     def test_threads(self): self.run_cli('four', 4); self.assertEqual(digest(self.d + '/one'), digest(self.d + '/four'))
 
     def test_killed_and_resumed(self):

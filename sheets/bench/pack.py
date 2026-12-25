@@ -12,7 +12,9 @@ if __name__ == '__main__':
     os.makedirs(a.out, exist_ok=True); shutil.copyfile(f'{a.run}/index.csv', f'{a.out}/index.csv')
     for r in csv.DictReader(open(f'{a.run}/index.csv')):
         if float(r['area_cm2']) < a.min_area: continue
-        s, d = f'{a.run}/sheets/{r["name"]}', f'{a.out}/{r["name"]}'; os.makedirs(d, exist_ok=True); shutil.copyfile(f'{s}/meta.json', f'{d}/meta.json'); step = 2 ** json.load(open(f'{s}/meta.json'))['volume_level'] / 8; kept += 1; area += float(r['area_cm2'])
+        s, d = f'{a.run}/sheets/{r["name"]}', f'{a.out}/{r["name"]}'; os.makedirs(d, exist_ok=True); m = json.load(open(f'{s}/meta.json')); step = 2 ** m['volume_level'] / 8; kept += 1; area += float(r['area_cm2'])
+        if isinstance(m.get('coordinates'), str): m['voxels_of'] = m.pop('coordinates')  # runs from before 25 December 2026: VC3D refuses a sheet with a text there
+        json.dump(m, open(f'{d}/meta.json', 'w'))
         for c, q in (('x', step), ('y', step), ('z', step), ('confidence', .01)):
             v = tifffile.imread(f'{s}/{c}.tif'); tifffile.imwrite(f'{d}/{c}.tif', np.where(v < 0, v, np.round(v / q) * q).astype(np.float32), compression='zlib', predictor=3, compressionargs=dict(level=9))
     print(f'{a.out}: {kept} sheets, {area:.0f} cm2')
