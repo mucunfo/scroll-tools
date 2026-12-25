@@ -45,3 +45,30 @@ hand-made cues (size, width of the stroke, elongation, holes, strokes along or a
 2. **The same, trained on labels that may be passed on** (herculaneum-strips, MIT: PHerc0814 and PHerc0139). Only this one could be shipped.
 
 Only number 1 decides whether something won. Everything else is reported as a second look.
+
+## Result, 25 December, 19:31 UTC. Scored once
+
+**By the rule above nothing won.** The letter network with the score of today puts 21 % of the known writing in the best 1 %, today's score 16 %; the interval of the difference (-4 to +23 points) includes zero. With 143 windows the best
+1 % is two windows, so this number was too coarse to decide, and we should have seen that before.
+
+38 windows with writing (31 of PHerc0841, 3 of PHerc0211, 2 each of PHerc0343 and PHerc0306B). 95 % intervals in brackets.
+
+| Against | Score | Known writing in the best 1 % | False alarms per 100 cm², half of the writing kept | four fifths kept |
+|---|---|---|---|---|
+| front, 143 windows | today | 16 % [5, 29] | 15 [8, 24] | 30 [21, 40] |
+| | **1. network + today** | 21 % [8, 42] | 7 [2, 11] | 18 [7, 27] |
+| | 2. the same, open labels only | 11 % [3, 33] | 12 [3, 20] | 21 [13, 29] |
+| back, 245 windows | today | 39 % [26, 67] | 1 [0, 5] | 9 [4, 17] |
+| | **1. network + today** | 89 % [79, 100] | 0 [0, 0] | 0 [0, 1] |
+| | 2. the same, open labels only | 89 % [74, 97] | 0 [0, 0] | 0 [0, 2] |
+| bad sheets, 141 sheets, 82 cm² | today | 0 % [0, 12] | 38 [19, 66] | 72 [48, 106] |
+| | **1. network + today** | 8 % [0, 17] | 19 [15, 25] | 43 [21, 66] |
+| | 2. the same, open labels only | 8 % [0, 20] | 27 [16, 49] | 49 [30, 73] |
+
+- **A second look, not the test:** score 1 halves the false alarms against today, and there the interval of the difference stays on the good side of zero for fronts at both levels, and for bad sheets at four fifths. It would be worth a
+  larger test on scrolls that are not in this one.
+- Against the wrong side of the same papyrus the gain is large (39 to 89 %), for score 2 as well. But that job has the side test of `ink.py`.
+- **Nothing is shipped.** Score 1 was trained on labels that are CC BY-NC or without a stated licence. Score 2 may be passed on, but does not win on fronts.
+- On traced sheets every score still gives many false alarms: 19 per 100 cm² for the best one, at the price of losing half of the writing.
+- "Without writing" means that nobody labelled a letter there. Some of these windows may hold letters.
+- Bad sheets come from three blocks of one scroll (PHerc0841), 0.3 to 1.1 cm² each, and are compared with windows of up to 1.4 cm². PHerc1451 was not read. The training and scoring scripts are not in the repository.
