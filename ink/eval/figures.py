@@ -73,7 +73,7 @@ def label(o):
         ('ink, this tool', figure.grey(ink, seen, *figure.ink_window(ink, seen))[crop]),
         ('published label (grey: labelled, no ink)', drawn[crop]),
     ]
-    figure.panel(tiles, um, 3, o.width).save(o.file, quality=90)
+    figure.panel(tiles, um, 3, o.width, size=max(17, o.width // 20)).save(o.file, quality=90)
 
 
 def models(o):

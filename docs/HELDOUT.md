@@ -58,7 +58,7 @@ Reference covered, purity, mixed patches of judged patches, processor time:
 
 ![PHercParis4: the same letters on a traced sheet, on the published mesh and in the label](heldout_letters_PHercParis4.jpg)
 
-*PHercParis4. Three places where the letters are clear, chosen by us.*
+*PHercParis4. Two places where the letters are clear, chosen by us.*
 
 ![PHerc1667: the same comparison](heldout_letters_PHerc1667.jpg)
 

@@ -87,25 +87,25 @@ def fit(image, width):
     return image.resize((width, round(image.height * width / image.width)), Image.LANCZOS)
 
 
-def panel(tiles, um, columns=3, width=560, caption=None):
+def panel(tiles, um, columns=3, width=560, caption=None, size=17):
     """[(title, uint8 picture)] at one common scale -> one picture with a single 1 cm bar."""
     scale = min(1, width / max(image.shape[1] for _, image in tiles))
-    font = ImageFont.load_default(17)
+    font = ImageFont.load_default(size)
     small = []
     for title, image in tiles:
         image = Image.fromarray(image).convert('RGB')
-        size = max(1, round(image.width * scale)), max(1, round(image.height * scale))
-        small.append((title, image.resize(size, Image.LANCZOS)))
+        smaller = max(1, round(image.width * scale)), max(1, round(image.height * scale))
+        small.append((title, image.resize(smaller, Image.LANCZOS)))
 
     cell = max(image.width for _, image in small) + 10
     rows = [small[i : i + columns] for i in range(0, len(small), columns)]
-    heights = [max(image.height for _, image in row) + 34 for row in rows]
+    heights = [max(image.height for _, image in row) + size + 17 for row in rows]
     out = Image.new('RGB', (cell * min(columns, len(small)), sum(heights)), BACKGROUND)
     draw = ImageDraw.Draw(out)
     y = 0
     for row, height in zip(rows, heights):
         for i, (title, image) in enumerate(row):
             draw.text((i * cell + 4, y + 6), title, font=font, fill=(255, 255, 255))
-            out.paste(image, (i * cell, y + 30))
+            out.paste(image, (i * cell, y + size + 13))
         y += height
     return bar(out, um / scale, caption)

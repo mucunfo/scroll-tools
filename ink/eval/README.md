@@ -2,7 +2,7 @@
 
 Run from the folder `ink/`. Everything is read from public addresses and kept under `out/`; a command that is stopped goes on where it was. Two threads are enough. The scan itself is never downloaded, only the chunks under each page.
 
-| Table in the README | Command |
+| Table in the README or in [DETAILS.md](DETAILS.md) | Command |
 |---|---|
 | Does it read what is written? | `python eval/accuracy.py` |
 | Does it invent letters? | `python eval/accuracy.py --controls --windows 0841-w00 0139-w044 P4-155351 1447-w058-0` |
@@ -12,6 +12,7 @@ Run from the folder `ink/`. Everything is read from public addresses and kept un
 | Which side is written? | `python eval/sheets_vs_published.py sides BLOCK` for the traced sheets, then `python eval/sides.py axis`, `... groups`, `... single` |
 | Order of the layers | `python eval/layers.py` (after `accuracy.py`) |
 | Cost | the reports of the runs above (`cpu_s`, `cpu_s_cm2`, `wall_s`); peak memory with `/usr/bin/time -v` |
+| The first picture of the README | `python eval/two_sides.py run 1447-w058-0 P4-155351 0139-w035 0841-w00`, then `python eval/two_sides.py draw FILE.jpg 1447-w058-0 P4-155351 0139-w035 --width 460 --side 860` |
 | Pictures | `python eval/figures.py label WINDOW FILE`, `... controls WINDOW FILE`, `... models WINDOW FILE --models A B`, `... traced BLOCK,BLOCK FILE`, `... winding FOLDER FILE` |
 
 `windows.json` lists the pages with published labels: address of the mesh, rows and columns, scan, level, label, what the page was used for (`tune` or `test`) and who drew it. `meshes.json` lists the published meshes of the side test.
