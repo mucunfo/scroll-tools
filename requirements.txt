@@ -6,3 +6,4 @@ tifffile>=2024.1
 imagecodecs>=2024.1
 pillow>=10.1
 openvino>=2025.0
+# optional, only for the zarr v3 volumes of the bucket (...vcd3d.zarr): pip install "vc-delta3d>=0.3.2"

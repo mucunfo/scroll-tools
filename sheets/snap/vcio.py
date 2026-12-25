@@ -1,21 +1,32 @@
 """Minimal I/O for sheet-snap: tifxyz surfaces and partial reads of OME-Zarr volumes (local path, https:// or s3://).
 
-Only what the tool needs: Zarr v2 arrays, uint8/uint16, any numcodecs codec, chunks fetched on demand and in parallel.
+Only what the tool needs: Zarr v2 arrays, uint8/uint16, any numcodecs codec, and the Zarr v3 volumes named `...vcd3d.zarr`; chunks fetched on demand and in parallel.
 A missing chunk is masked air and reads as the fill value, as the Zarr v2 spec says.
 """
 from __future__ import annotations
-import collections, concurrent.futures as cf, http.client, json, os, re, threading, time, urllib.error, urllib.parse, urllib.request
+import collections, concurrent.futures as cf, functools, http.client, json, os, re, sys, threading, time, urllib.error, urllib.parse, urllib.request
 import numpy as np
 
 UA = {"User-Agent": "sheet-snap"}
 
 
-def _http(url, tries=5):
-    err = None
+@functools.lru_cache(None)
+def zarr3():
+    """the reader of zarr v3 (`...vcd3d.zarr`), shared by the tools; loaded only when a volume needs it"""
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'volumes'); sys.path.append(here)
+    try: import zarr3
+    except ImportError as e: raise SystemExit('zarr v3 volumes need the folder volumes/ of scroll-tools') from e
+    finally: sys.path.remove(here)
+    return zarr3
+
+
+def _http(url, tries=5, part=None):
+    err, headers = None, {**UA, **(zarr3().byte_range(*part) if part else {})}
     for i in range(tries):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
-                return r.read()
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as r:
+                b = r.read()
+                return zarr3().cut(b, *part) if part and r.status == 200 else b
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 return None
@@ -38,10 +49,13 @@ class Store:
             root = f"https://{b}.s3.amazonaws.com/{urllib.parse.quote(k)}"
         self.root, self.remote = root, root.startswith("http")
 
-    def get(self, key):
+    def get(self, key, part=None):
+        """part: (start, size) of the bytes wanted, start None for the last ones (default: the whole object)"""
         p = f"{self.root}/{key}"
         if self.remote:
-            return _http(p)
+            return _http(p, part=part)
+        if part:
+            return zarr3().read_part(p, *part)
         try:
             with open(p, "rb") as f:
                 return f.read()
@@ -58,31 +72,48 @@ class Level:
         self.pre = f"{level}/"
         if m is None:
             m, self.pre = self.store.get(".zarray"), ""
-        if m is None:
-            raise FileNotFoundError(f"no Zarr v2 array at {path} level {level}")
-        m = json.loads(m)
-        if m.get("filters"):
-            raise ValueError("Zarr filters are not supported")
-        self.shape, self.chunks = tuple(m["shape"]), tuple(m["chunks"])
-        self.dtype, self.order = np.dtype(m["dtype"]), m["order"]
-        self.fill = m["fill_value"] or 0
-        self.sep = m.get("dimension_separator") or "."
-        self.codec = None
-        if m["compressor"]:
-            import numcodecs
-            self.codec = numcodecs.get_codec(m["compressor"])
+        self.v3 = self.codec = None
         self.cache, self.lock = collections.OrderedDict(), threading.Lock()
+        self.bytes = self.fetched = 0
+        if m is None:
+            self._open3(path, level)
+        else:
+            m = json.loads(m)
+            if m.get("filters"):
+                raise ValueError("Zarr filters are not supported")
+            self.shape, self.chunks = tuple(m["shape"]), tuple(m["chunks"])
+            self.dtype, self.order = np.dtype(m["dtype"]), m["order"]
+            self.fill = m["fill_value"] or 0
+            self.sep = m.get("dimension_separator") or "."
+            if m["compressor"]:
+                import numcodecs
+                self.codec = numcodecs.get_codec(m["compressor"])
         self.cap = max(8, int(cache_mb * 2**20 / (np.prod(self.chunks) * self.dtype.itemsize)))
         self.pool = cf.ThreadPoolExecutor(threads)
-        self.bytes = self.fetched = 0
+
+    def _open3(self, path, level):
+        for self.pre in (f"{level}/", ""):
+            m = self.store.get(self.pre + "zarr.json")
+            if m is not None and json.loads(m).get("node_type") == "array":
+                break
+        else:
+            raise FileNotFoundError(f"no Zarr array at {path} level {level}")
+        self.v3 = zarr3().Array(m, self._part)
+        self.shape, self.chunks, self.dtype, self.fill = self.v3.shape, self.v3.chunks, self.v3.dtype, self.v3.fill
+
+    def _part(self, name, *part):
+        b = self.store.get(self.pre + name, part)
+        with self.lock:
+            self.bytes += len(b or b"")
+        return b
 
     def _chunk(self, k):
         with self.lock:
             if k in self.cache:
                 self.cache.move_to_end(k)
                 return self.cache[k]
-        b = self.store.get(self.pre + self.sep.join(map(str, k)))
-        c = None
+        b = None if self.v3 else self.store.get(self.pre + self.sep.join(map(str, k)))
+        c = self.v3.chunk(k) if self.v3 else None
         if b is not None:
             self.bytes += len(b)
             c = np.frombuffer(self.codec.decode(b) if self.codec else b, self.dtype).reshape(self.chunks, order=self.order)
@@ -117,9 +148,11 @@ def voxel_um(path):
     m = re.search(r"-(\d+(?:\.\d+)?)um", path)
     if m:
         return float(m.group(1))
-    b = Store(path).get(".zattrs")
+    b = Store(path).get(".zattrs") or Store(path).get("zarr.json")
     try:
-        ms = json.loads(b)["multiscales"][0]
+        b = json.loads(b)
+        b = b.get("attributes", b)
+        ms = b.get("ome", b)["multiscales"][0]
         s = ms["datasets"][0]["coordinateTransformations"][0]["scale"][-1]
         if ms["axes"][-1].get("unit", "").startswith("micro") and s > 0.05:
             return float(s)

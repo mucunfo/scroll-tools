@@ -9,7 +9,7 @@ import argparse, colorsys, json, os, struct, zlib
 
 import numpy as np
 
-from volume import Store, Prediction, TILE
+from volume import Chunks, Store, Prediction, TILE
 
 
 def read_tiff(f):
@@ -44,12 +44,12 @@ def cut(d, z, k=1):
 
 def plane(path, level, z, box, step):
     """one slice of the volume under the sheets, every `step`-th voxel"""
-    s = Store(path); m = json.loads(s(f'{level}/.zarray')); C = m['chunks']; sep = m.get('dimension_separator', '.'); import numcodecs; cod = numcodecs.get_codec(m['compressor']) if m['compressor'] else None; (y0, y1), (x0, x1) = box; out = np.zeros((y1 - y0, x1 - x0), np.uint8)
+    s = Chunks(Store(path), level); C = s.chunk; (y0, y1), (x0, x1) = box; out = np.zeros((y1 - y0, x1 - x0), np.uint8)
     from concurrent.futures import ThreadPoolExecutor
 
     def one(i):
-        b = s(f'{level}/' + sep.join(map(str, (z // C[0], *i))))
-        if b: a = np.frombuffer(cod.decode(b) if cod else b, m['dtype']).reshape(C)[z % C[0]]; oy, ox = i[0] * C[1], i[1] * C[2]; u, v = max(y0, oy), min(y1, oy + C[1]); p, q = max(x0, ox), min(x1, ox + C[2]); out[u - y0:v - y0, p - x0:q - x0] = a[u - oy:v - oy, p - ox:q - ox]
+        a = s((z // C[0], *i))
+        if a is not None: a = a[z % C[0]]; oy, ox = i[0] * C[1], i[1] * C[2]; u, v = max(y0, oy), min(y1, oy + C[1]); p, q = max(x0, ox), min(x1, ox + C[2]); out[u - y0:v - y0, p - x0:q - x0] = a[u - oy:v - oy, p - ox:q - ox]
     with ThreadPoolExecutor(16) as ex: list(ex.map(one, [(i, j) for i in range(y0 // C[1], (y1 - 1) // C[1] + 1) for j in range(x0 // C[2], (x1 - 1) // C[2] + 1)]))
     h, w = (n // step * step for n in out.shape); return out[:h, :w].reshape(h // step, step, w // step, step).mean((1, 3)) if step > 1 else out.astype(float)
 

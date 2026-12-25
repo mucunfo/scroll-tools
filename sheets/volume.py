@@ -1,5 +1,5 @@
-"""Read a binary surface prediction (OME-Zarr v2, https:// or local folder) as packed bits, one block at a time."""
-import json, os, threading, time, urllib.error, urllib.parse, urllib.request
+"""Read a binary surface prediction (OME-Zarr v2 or v3, https:// or local folder) as packed bits, one block at a time."""
+import functools, json, os, sys, threading, time, urllib.error, urllib.parse, urllib.request
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 
@@ -9,6 +9,16 @@ import numpy as np
 
 numcodecs.blosc.use_threads = False
 TILE = 64
+
+
+@functools.lru_cache(None)
+def zarr3():
+    """the reader of zarr v3 (`...vcd3d.zarr`), shared by the tools; loaded only when a volume needs it"""
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'volumes'); sys.path.append(here)
+    try: import zarr3
+    except ImportError as e: raise SystemExit('zarr v3 volumes need the folder volumes/ of scroll-tools') from e
+    finally: sys.path.remove(here)
+    return zarr3
 
 
 class Store:
@@ -28,26 +38,29 @@ class Store:
             except ImportError:
                 pass
 
-    def _get(self, url):
+    def _get(self, url, headers):
         if self.pool:
-            r = self.pool.request('GET', url); return r.status, r.data
+            r = self.pool.request('GET', url, headers=headers); return r.status, r.data
         try:
-            with urllib.request.urlopen(url, timeout=60) as r: return r.status, r.read()
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as r: return r.status, r.read()
         except urllib.error.HTTPError as e: return e.code, b''
 
-    def __call__(self, key, tries=7):
+    def __call__(self, key, tries=7, part=None):
+        """part: (start, size) of the bytes wanted, start None for the last ones (default: the whole file)"""
         if not self.http:
             f = os.path.join(self.path, key)
+            if part: return zarr3().read_part(f, *part)
             return open(f, 'rb').read() if os.path.isfile(f) else None
-        f = os.path.join(self.cache, key) if self.cache else None
+        f = os.path.join(self.cache, key + (f'.{part[0]}.{part[1]}' if part else '')) if self.cache else None; headers = zarr3().byte_range(*part) if part else {}
         if f and os.path.isfile(f):
             b = open(f, 'rb').read(); return b or None
         err = None
         for i in range(tries):
-            try: code, b = self._get(f'{self.path}/{urllib.parse.quote(key)}')
+            try: code, b = self._get(f'{self.path}/{urllib.parse.quote(key)}', headers)
             except Exception as e: code, err = 0, e          # network trouble: wait and try again
-            if code == 200 or code == 404:
-                b = b if code == 200 else b''
+            if part and code == 200: b = zarr3().cut(b, *part)
+            if code in (200, 206, 404):
+                b = b if code != 404 else b''
                 if f:
                     os.makedirs(os.path.dirname(f), exist_ok=True); t = f'{f}.{threading.get_ident()}'
                     with open(t, 'wb') as o: o.write(b)
@@ -59,26 +72,47 @@ class Store:
         raise OSError(f'{self.path}/{key}: {err}')
 
 
+class Chunks:
+    """one level of an OME-Zarr, v2 or v3, one chunk at a time"""
+
+    def __init__(self, store, level=0):
+        self.store = store; self.sub = f'{level}/' if level is not None else ''; b = store(self.sub + '.zarray'); self.v3 = self.codec = None
+        if b is None:
+            b = store(self.sub + 'zarr.json')
+            if b is None or json.loads(b).get('node_type') != 'array': raise SystemExit(f'no zarr array at {store.path}/{self.sub}')
+            self.v3 = v = zarr3().Array(b, lambda key, *part: self.fetch(key, part=part)); self.shape, self.chunk, self.dtype, self.fill = list(v.shape), list(v.chunks), v.dtype, v.fill
+        else:
+            m = json.loads(b); self.shape, self.chunk, self.dtype, self.order, self.fill = m['shape'], m['chunks'], np.dtype(m['dtype']), m.get('order', 'C'), m.get('fill_value') or 0
+            if m.get('filters'): raise SystemExit('expected an array without filters')
+            self.sep = m.get('dimension_separator', '.'); self.codec = numcodecs.get_codec(m['compressor']) if m['compressor'] else None
+        self.bytes = 0; self.lock = threading.Lock()
+
+    def fetch(self, key, **part):
+        b = self.store(self.sub + key, **part)
+        with self.lock: self.bytes += len(b or b'')
+        return b
+
+    def __call__(self, i):
+        """the chunk as an array, None if there is none"""
+        if self.v3: return self.v3.chunk(i)
+        b = self.fetch(self.sep.join(map(str, i))); return None if b is None else np.frombuffer(self.codec.decode(b) if self.codec else b, self.dtype).reshape(self.chunk, order=self.order)
+
+
 class Prediction:
     """level `level` of the zarr, thresholded (value > thr) and packed, chunks kept compressed in a small LRU cache"""
 
     def __init__(self, path, level=0, thr=0, cache=None, ram_mb=250, threads=16):
-        self.store = Store(path, cache); self.sub = f'{level}/' if level is not None else ''
-        b = self.store(self.sub + '.zarray')
-        if b is None: raise SystemExit(f'no zarr v2 array at {path}/{self.sub}')
-        m = json.loads(b); self.shape, self.chunk = m['shape'], m['chunks']; self.dtype = np.dtype(m['dtype']); self.order = m.get('order', 'C')
-        if len(self.shape) != 3 or m.get('filters'): raise SystemExit('expected a 3-D array without filters')
+        self.raw = Chunks(Store(path, cache), level); self.shape, self.chunk, self.fill = self.raw.shape, self.raw.chunk, self.raw.fill; self.thr = thr
+        if len(self.shape) != 3: raise SystemExit('expected a 3-D array')
         if any(c % 8 for c in self.chunk[2:]): raise SystemExit('chunk size in x must be a multiple of 8')
-        self.sep = m.get('dimension_separator', '.'); self.codec = numcodecs.get_codec(m['compressor']) if m['compressor'] else None
-        self.fill = m.get('fill_value') or 0; self.thr = thr
         self.small = numcodecs.Blosc('zstd', 1, numcodecs.Blosc.NOSHUFFLE); self.lru = OrderedDict(); self.used = 0; self.cap = ram_mb << 20
         self.lock = threading.Lock(); self.busy = {}; self.pool = ThreadPoolExecutor(threads); self.stats = dict(chunks=0, bytes=0)
 
     def _load(self, i):
-        b = self.store(self.sub + self.sep.join(map(str, i)))
-        with self.lock: self.stats['chunks'] += 1; self.stats['bytes'] += len(b or b'')
-        if b is None: return b''
-        a = np.frombuffer(self.codec.decode(b) if self.codec else b, self.dtype).reshape(self.chunk, order=self.order) > self.thr
+        a = self.raw(i)
+        with self.lock: self.stats['chunks'] += 1; self.stats['bytes'] = self.raw.bytes
+        if a is None: return b''
+        a = a > self.thr
         return self.small.encode(np.ascontiguousarray(np.packbits(a, axis=2, bitorder='little'))) if a.any() else b''
 
     def bits(self, i):

@@ -1,14 +1,27 @@
-"""tifxyz in and out, and a small zarr v2 reader (local folder, https:// or s3://, anonymous). numpy, numcodecs, tifffile only."""
-import concurrent.futures as cf, csv, glob, http.client, json, os, re, struct, time, urllib.error, urllib.request, zlib
+"""tifxyz in and out, and a small zarr reader (v2, and v3 as in `...vcd3d.zarr`) (local folder, https:// or s3://, anonymous). numpy, numcodecs, tifffile only."""
+import concurrent.futures as cf, csv, functools, glob, http.client, json, os, re, struct, sys, time, urllib.error, urllib.request, zlib
 import numpy as np, tifffile
 
 
-def _get(url, tries=6):
+@functools.lru_cache(None)
+def zarr3():
+    """the reader of zarr v3 (`...vcd3d.zarr`), shared by the tools; loaded only when a volume needs it"""
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'volumes'); sys.path.append(here)
+    try: import zarr3
+    except ImportError as e: raise SystemExit('zarr v3 volumes need the folder volumes/ of scroll-tools') from e
+    finally: sys.path.remove(here)
+    return zarr3
+
+
+def _get(url, tries=6, part=None):
+    """bytes of a file or an address, None when it does not exist. part: (start, size), start None for the last bytes"""
+    if part and not url.startswith('http'): return zarr3().read_part(url, *part)
     if not url.startswith('http'):
         return open(url, 'rb').read() if os.path.isfile(url) else None
+    headers = {'User-Agent': 'restack', **(zarr3().byte_range(*part) if part else {})}
     for i in range(tries):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'restack'}), timeout=60) as r: return r.read()
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as r: b = r.read(); return zarr3().cut(b, *part) if part and r.status == 200 else b
         except urllib.error.HTTPError as e:
             if e.code == 404: return None
             if e.code in (401, 403) or i == tries - 1: raise
@@ -22,22 +35,32 @@ class Zarr:
     def __init__(self, path, level=0, threads=16):
         if path.startswith('s3://'):
             b, _, k = path[5:].partition('/'); path = f'https://{b}.s3.amazonaws.com/{k}'
-        path = path.rstrip('/'); m = _get(f'{path}/.zarray')
-        if m is None: path += f'/{level}'; m = _get(f'{path}/.zarray')
-        if m is None: raise FileNotFoundError(f'no zarr v2 array at {path}')
+        path = path.rstrip('/'); m = _get(f'{path}/.zarray'); self.v3 = None
+        if m is None: m = _get(f'{path}/{level}/.zarray'); path += '' if m is None else f'/{level}'
+        if m is None: return self._open3(path, level, threads)
         m = json.loads(m); self.path, self.shape, self.chunks, self.threads = path, tuple(m['shape']), tuple(m['chunks']), threads
         self.dtype, self.sep, self.order, self.codec = np.dtype(m['dtype']), m.get('dimension_separator', '.'), m['order'], None
         if m['compressor']:
             import numcodecs, numcodecs.blosc
             numcodecs.blosc.use_threads = False; self.codec = numcodecs.get_codec(m['compressor'])
 
+    def _open3(self, path, level, threads):
+        for path in (path, f'{path}/{level}'):
+            m = _get(f'{path}/zarr.json')
+            if m is not None and json.loads(m).get('node_type') == 'array': break
+        else: raise FileNotFoundError(f'no zarr array at {path}')
+        self.v3 = v = zarr3().Array(m, lambda name, *part: _get(f'{path}/{name}', part=part)); self.path, self.shape, self.chunks, self.dtype, self.threads = path, v.shape, v.chunks, v.dtype, threads
+
+    def _chunk(self, i):
+        if self.v3: return self.v3.chunk(i)
+        b = _get(f'{self.path}/{self.sep.join(map(str, i))}'); return None if b is None else np.frombuffer(self.codec.decode(b) if self.codec else b, self.dtype).reshape(self.chunks, order=self.order)
+
     def read(self, lo, hi):
         """box [lo, hi) in z, y, x; outside the array = 0"""
         out = np.zeros([b - a for a, b in zip(lo, hi)], self.dtype); rng = [range(max(a, 0) // c, (min(b, n) - 1) // c + 1) if min(b, n) > max(a, 0) else range(0) for a, b, c, n in zip(lo, hi, self.chunks, self.shape)]
         def one(i):
-            b = _get(f'{self.path}/{self.sep.join(map(str, i))}')
-            if b is None: return
-            c = np.frombuffer(self.codec.decode(b) if self.codec else b, self.dtype).reshape(self.chunks, order=self.order); s, d = [], []
+            c = self._chunk(i); s, d = [], []
+            if c is None: return
             for k, a, e, w in zip(i, lo, hi, self.chunks): p, q = max(a, k * w), min(e, (k + 1) * w); s.append(slice(p - k * w, q - k * w)); d.append(slice(p - a, q - a))
             out[tuple(d)] = c[tuple(s)]
         with cf.ThreadPoolExecutor(self.threads) as ex: list(ex.map(one, [(i, j, k) for i in rng[0] for j in rng[1] for k in rng[2]]))

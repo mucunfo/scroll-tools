@@ -10,12 +10,11 @@ import argparse, json, os
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 
-import numcodecs
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from view import cut, grid, index, plane
-from volume import Store
+from volume import Chunks, Store
 
 COLOURS = [(255, 82, 82), (64, 196, 255), (255, 214, 0), (178, 118, 255), (0, 230, 150), (255, 145, 40), (255, 120, 215), (150, 235, 60), (90, 130, 255), (0, 225, 225)]
 WHITE = (255, 255, 255)
@@ -78,12 +77,11 @@ class Volume:
     """CT values at scattered points, by the chunk, the last ones kept"""
 
     def __init__(self, path, level, keep=250):
-        self.s = Store(path); self.f = 2 ** level; self.level = BASE + level; m = json.loads(self.s(f'{self.level}/.zarray')); self.C = m['chunks']; self.sep = m.get('dimension_separator', '.'); self.cod = numcodecs.get_codec(m['compressor']) if m['compressor'] else None; self.t = m['dtype']; self.keep = keep; self.old = OrderedDict()
+        self.f = 2 ** level; self.s = Chunks(Store(path), BASE + level); self.C = self.s.chunk; self.keep = keep; self.old = OrderedDict()
 
     def chunk(self, i):
         if i in self.old: return self.old[i]
-        b = self.s(f'{self.level}/' + self.sep.join(map(str, i))); c = np.frombuffer(self.cod.decode(b) if self.cod else b, self.t).reshape(self.C) if b else None
-        self.old[i] = c
+        c = self.old[i] = self.s(i)
         while len(self.old) > self.keep: self.old.popitem(last=False)
         return c
 

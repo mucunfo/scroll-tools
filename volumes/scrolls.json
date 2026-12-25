@@ -1,0 +1,42 @@
+{
+ "PHerc0125": {
+  "old": "20250821151825-9.362um-1.2m-113keV-masked",
+  "new": "20261223220532-9.362um-1.2m-113keV-vctomo-pag1000-masked"
+ },
+ "PHerc0191": {
+  "old": "20250821151635-9.362um-1.2m-113keV-masked",
+  "new": "20261223220531-9.362um-1.2m-113keV-vctomo-pag1000-masked"
+ },
+ "PHerc0211": {
+  "old": "20250821151803-9.362um-1.2m-113keV-masked",
+  "new": "20261223201402-9.362um-1.2m-113keV-vctomo-pag1000-masked"
+ },
+ "PHerc0257": {
+  "old": "20250821151750-9.362um-1.2m-113keV-masked",
+  "new": "20261223202814-9.362um-1.2m-113keV-vctomo-pag1000-masked"
+ },
+ "PHerc0268": {
+  "old": "20251110183117-8.640um-1.2m-116keV-masked",
+  "new": "20261223214137-8.640um-1.2m-116keV-vctomo-pag1000-masked"
+ },
+ "PHerc0358": {
+  "old": "20250821151737-9.362um-1.2m-113keV-masked",
+  "new": "20261223203033-9.362um-1.2m-113keV-vctomo-pag1000-masked"
+ },
+ "PHerc0813": {
+  "old": "20250821151723-9.362um-1.2m-113keV-masked",
+  "new": "20261223203449-9.362um-1.2m-113keV-vctomo-pag1000-masked"
+ },
+ "PHerc1203": {
+  "old": "20250820131727-9.362um-1.2m-113keV-masked",
+  "new": "20261223201356-9.362um-1.2m-113keV-vctomo-pag1000-masked"
+ },
+ "PHerc1218": {
+  "old": "20250521120456-8.640um-1.2m-116keV-masked",
+  "new": "20261223210333-8.640um-1.2m-116keV-vctomo-pag1000-masked"
+ },
+ "PHerc1447": {
+  "old": "20250521151220-8.640um-1.2m-116keV-masked",
+  "new": "20261223155235-8.640um-1.2m-116keV-vctomo-pag1000-masked"
+ }
+}

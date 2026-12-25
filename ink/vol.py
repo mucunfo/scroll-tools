@@ -1,11 +1,16 @@
-"""Read small pieces of an OME-Zarr volume (local folder, http(s) or s3://) without downloading it."""
+"""Read small pieces of an OME-Zarr volume (local folder, http(s) or s3://) without downloading it.
+
+Both formats of the open data bucket are read: zarr v2 (`...masked.zarr`) and zarr v3 (`...vcd3d.zarr`, see volumes/zarr3.py).
+"""
 
 import collections
 import concurrent.futures as cf
+import functools
 import json
 import math
 import os
 import re
+import sys
 import threading
 import time
 
@@ -13,6 +18,19 @@ import numpy as np
 
 AGENT = {'User-Agent': 'scroll-tools'}
 MAX_BOX = 24e6  # voxels held at once for one tile; a tile that spans more is cut in four
+
+
+@functools.lru_cache(None)
+def zarr3():
+    """The reader of zarr v3, shared by the tools; loaded only when a volume needs it."""
+    sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'volumes'))
+    try:
+        import zarr3
+    except ImportError as e:
+        raise SystemExit('zarr v3 volumes need the folder volumes/ of scroll-tools next to ink/') from e
+    finally:
+        sys.path.pop()
+    return zarr3
 
 
 class Store:
@@ -48,28 +66,34 @@ class Store:
             options['ca_certs'] = ca
         return urllib3.ProxyManager(proxy, **options) if proxy else urllib3.PoolManager(**options)
 
-    def __call__(self, name, tries=6):
+    def __call__(self, name, tries=6, part=None):
+        """part: (start, size) of the bytes wanted, start None for the last ones (default: the whole file)."""
         if not self.web:
+            path = os.path.join(self.root, name)
             try:
-                with open(os.path.join(self.root, name), 'rb') as f:
-                    data = f.read()
+                if part:
+                    data = zarr3().read_part(path, *part)
+                else:
+                    with open(path, 'rb') as f:
+                        data = f.read()
             except FileNotFoundError:
                 return None
-            self.bytes += len(data)
+            self.bytes += len(data or b'')
             return data
 
         import urllib3
 
         error = None
+        headers = {**AGENT, **(zarr3().byte_range(*part) if part else {})}
         for i in range(tries):
             try:
-                reply = self.http.request('GET', f'{self.root}/{name}')
+                reply = self.http.request('GET', f'{self.root}/{name}', headers=headers)
             except urllib3.exceptions.HTTPError as e:
                 error = e
             else:
-                if reply.status == 200:
+                if reply.status in (200, 206):
                     self.bytes += len(reply.data)
-                    return reply.data
+                    return zarr3().cut(reply.data, *part) if part and reply.status == 200 else reply.data
                 if reply.status == 404:
                     return None
                 error = f'HTTP {reply.status}'
@@ -80,7 +104,7 @@ class Store:
 
 
 class Volume:
-    """One level of an OME-Zarr v2 pyramid. Chunks live in a memory cache shared by every sheet that crosses them.
+    """One level of an OME-Zarr pyramid, zarr v2 or v3. Chunks live in a memory cache shared by every sheet that crosses them.
 
     hold: optional [(z0, z1)] ranges, in voxels of this level, that are blanked as they are read, before any use
     (for people who keep test data apart).
@@ -97,22 +121,23 @@ class Volume:
         if meta is None:
             self.prefix = ''
             meta = self.store('.zarray')
-        if meta is None:
-            raise FileNotFoundError(f'{path}: no zarr v2 array at level {level}')
-        meta = json.loads(meta)
+        self.v3 = None
+        if meta is not None:
+            meta = json.loads(meta)
+            self.shape = tuple(meta['shape'])
+            self.chunks = tuple(meta['chunks'])
+            self.dtype = np.dtype(meta['dtype'])
+            self.separator = meta.get('dimension_separator') or '.'
+            self.order = meta['order']
+            self.codec = None
+            if meta['compressor']:
+                import numcodecs
 
-        self.shape = tuple(meta['shape'])
-        self.chunks = tuple(meta['chunks'])
-        self.dtype = np.dtype(meta['dtype'])
-        self.separator = meta.get('dimension_separator') or '.'
-        self.order = meta['order']
-        self.codec = None
-        if meta['compressor']:
-            import numcodecs
-
-            self.codec = numcodecs.get_codec(meta['compressor'])
-        if meta.get('filters'):
-            raise ValueError('zarr filters are not supported')
+                self.codec = numcodecs.get_codec(meta['compressor'])
+            if meta.get('filters'):
+                raise ValueError('zarr filters are not supported')
+        else:
+            self._open3()
         if len(self.shape) != 3 or self.dtype.kind != 'u':
             raise ValueError(f'expected a 3-D unsigned volume, got {self.shape} {self.dtype}')
 
@@ -120,6 +145,16 @@ class Volume:
         self.cache = collections.OrderedDict()
         self.lock = threading.Lock()
         self.pool = cf.ThreadPoolExecutor(threads)
+
+    def _open3(self):
+        for self.prefix in (f'{self.level}/', ''):
+            meta = self.store(self.prefix + 'zarr.json')
+            if meta is not None and json.loads(meta).get('node_type') == 'array':
+                break
+        else:
+            raise FileNotFoundError(f'{self.path}: no zarr array at level {self.level}')
+        self.v3 = zarr3().Array(meta, lambda name, *part: self.store(self.prefix + name, part=part))
+        self.shape, self.chunks, self.dtype = self.v3.shape, self.v3.chunks, self.v3.dtype
 
     def _chunk(self, index):
         """Future of a chunk, from memory when it is there."""
@@ -134,12 +169,15 @@ class Volume:
         return future
 
     def _fetch(self, index):
-        data = self.store(self.prefix + self.separator.join(map(str, index)))
-        if data is None:
+        if self.v3:
+            a = self.v3.chunk(index)
+        else:
+            data = self.store(self.prefix + self.separator.join(map(str, index)))
+            if data is not None and self.codec:
+                data = self.codec.decode(data)
+            a = None if data is None else np.frombuffer(data, self.dtype).reshape(self.chunks, order=self.order)
+        if a is None:
             return None  # a missing chunk is masked air
-        if self.codec:
-            data = self.codec.decode(data)
-        a = np.frombuffer(data, self.dtype).reshape(self.chunks, order=self.order)
         return a if self.dtype == np.uint8 else (a >> (8 * (self.dtype.itemsize - 1))).astype(np.uint8)
 
     def box(self, lo, hi):
