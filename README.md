@@ -18,7 +18,7 @@ This is the page of median gain in the band where the fit was worst. On most pag
 
 AUC says how well ink is told from bare papyrus: 1 is perfect, 0.5 is chance. Every table, the bad cases and the commands are in the README of each folder. The strictest test, on papyrus [set aside](docs/HELDOUT.md) before we wrote any code, has a page of its own.
 
-**Ready to open,** as `tifxyz`: [the repaired mesh of PHerc0814](restack/ready/PHerc0814), 1,167 cm², and [450 sheets of two scrolls and a fragment](sheets/ready), 656 cm².
+**Ready to open,** as `tifxyz`: [the repaired mesh of PHerc0814](restack/ready/PHerc0814), 1,167 cm², and [444 sheets of four scrolls and a fragment](sheets/ready), 943 cm².
 
 ## Try it
 

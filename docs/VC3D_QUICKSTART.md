@@ -33,4 +33,4 @@ The scan is streamed: only what you look at is downloaded.
 2. Ctrl+click a place on the sheet. The slices on the right go there, and the sheet is a line on the papyrus.
 3. Zoom in with the wheel over the blue circle of a slice, until you see single layers. The line is thin: *Viewer Controls* makes it thicker.
 
-The same steps open the 450 sheets of [`sheets/ready`](../sheets/ready) and those that `sheets/` writes (the folder `OUT/sheets`), each on the volume named in its `meta.json`; see [`sheets/`](../sheets/README.md#open-the-sheets-in-vc3d). To lay ink over a sheet, see [`ink/`](../ink/README.md#the-ink-in-vc3d).
+The same steps open the 444 sheets of [`sheets/ready`](../sheets/ready) and those that `sheets/` writes (the folder `OUT/sheets`), each on the volume named in its `meta.json`; see [`sheets/`](../sheets/README.md#open-the-sheets-in-vc3d). To lay ink over a sheet, see [`ink/`](../ink/README.md#the-ink-in-vc3d).

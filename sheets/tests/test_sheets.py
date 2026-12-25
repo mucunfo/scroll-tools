@@ -128,12 +128,13 @@ class Spiral(unittest.TestCase):
             for k, c in enumerate('xyz'): self.assertAlmostEqual(m['bbox'][0][k], a[c][ok].min(), delta=.01); self.assertAlmostEqual(m['bbox'][1][k], a[c][ok].max(), delta=.01)
 
     def test_ready_opens_in_vc3d(self):
-        """the 450 sheets of ../ready: no text in "coordinates", four tifs of one shape, the voxels where meta.json says"""
+        """the 444 sheets of ../ready: no text in "coordinates", four tifs of one shape, the voxels where meta.json says, the weakest tenth where index.csv says"""
         import tifffile
-        ready = sorted(pathlib.Path(__file__).parents[1].glob('ready/*/s*')); self.assertEqual(len(ready), 450)
+        ready = sorted(pathlib.Path(__file__).parents[1].glob('ready/*/s*')); self.assertEqual(len(ready), 444); weak = {(f.parent.name, r['name']): float(r['confidence_p10']) for f in ready[0].parents[1].glob('*/index.csv') for r in csv.DictReader(open(f))}
         for d in ready:
             m = json.loads((d / 'meta.json').read_text()); self.assertIn(m['volume'] + ', level 0', m['voxels_of']); self.assertNotIn('coordinates', m); self.assertEqual(m['uuid'], d.name)
             x, y, z, c = (tifffile.imread(d / f'{k}.tif') for k in ('x', 'y', 'z', 'confidence')); self.assertEqual({x.shape, y.shape, z.shape}, {c.shape}); self.assertEqual({v.dtype for v in (x, y, z, c)}, {np.dtype('f4')}); ok = x > 0
+            self.assertAlmostEqual(weak[d.parent.name, d.name], np.percentile(c[ok], 10), delta=.006)
             for k, v in enumerate((x, y, z)): self.assertAlmostEqual(m['bbox'][0][k], v[ok].min(), delta=.3); self.assertAlmostEqual(m['bbox'][1][k], v[ok].max(), delta=.3)
 
     def test_nothing_outside_the_scroll(self):
