@@ -3,6 +3,7 @@
 import collections
 import hashlib
 import os
+import tempfile
 
 import numpy as np
 
@@ -56,13 +57,15 @@ def model_file(name, folder):
     print(f'downloading {name} ({model.licence}) from {HUB}/{model.file.split("/resolve/")[0]}', flush=True)
     request = urllib.request.Request(f'{HUB}/{model.file}', headers={'User-Agent': 'scroll-tools'})
     digest = hashlib.sha256()
-    with urllib.request.urlopen(request, timeout=120) as reply, open(path + '.part', 'wb') as f:
+    number, part = tempfile.mkstemp('.part', name, folder)  # two runs may start together on a new machine
+    with urllib.request.urlopen(request, timeout=120) as reply, open(number, 'wb') as f:
         while block := reply.read(1 << 20):
             f.write(block)
             digest.update(block)
     if digest.hexdigest() != model.sha256:
+        os.remove(part)
         raise SystemExit(f'{name}: checksum does not match, download again')
-    os.replace(path + '.part', path)
+    os.replace(part, path)
     return path
 
 

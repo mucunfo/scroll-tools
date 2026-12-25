@@ -1,5 +1,7 @@
 """python -m pytest ink/tests    (synthetic volume, no download, a few seconds)"""
 
+import hashlib
+import io
 import json
 import os
 import pickle
@@ -225,6 +227,24 @@ def test_checkpoint_reader_refuses_code(tmp_path):
         z.writestr('x/data.pkl', pickle.dumps(Bad()))
     with pytest.raises(pickle.UnpicklingError):
         net.load_checkpoint(tmp_path / 'x.pth')
+
+
+def test_two_runs_can_download_the_same_model_at_once(tmp_path, monkeypatch):
+    data = b'weights'
+    known = models.MODELS['argus-v3']._replace(sha256=hashlib.sha256(data).hexdigest())
+    monkeypatch.setitem(models.MODELS, 'argus-v3', known)
+    started = []
+
+    class Reply(io.BytesIO):
+        def read(self, *size):
+            if not started:  # while the first run downloads, a second one starts and finishes
+                started.append(1)
+                models.model_file('argus-v3', str(tmp_path))
+            return super().read(*size)
+
+    monkeypatch.setattr('urllib.request.urlopen', lambda *a, **k: Reply(data))
+    path = models.model_file('argus-v3', str(tmp_path))
+    assert os.listdir(tmp_path) == ['argus-v3.pth'] and open(path, 'rb').read() == data
 
 
 def test_views_come_back_to_the_same_place():
