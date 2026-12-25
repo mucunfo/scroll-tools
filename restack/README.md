@@ -1,8 +1,27 @@
-# restack: put every turn of a finished spiral fit on its own sheet of papyrus
+# restack: put every turn of a finished spiral fit back on its own sheet of papyrus
 
-A spiral fit gives the whole scroll at once, but in places its turns slide off the papyrus: they cut across sheets, or ride on the sheet
-of the turn next door. Moving each point to the nearest predicted sheet does not repair that, because the nearest sheet is often the wrong
-one. restack first decides **which turn every piece of papyrus belongs to**, for the full cross-section at once, and only then moves the mesh.
+A spiral fit unrolls a whole scroll at once. In places its turns slip: they leave their sheet and run on the one next door, and the letters on that page break.
+**restack takes the finished fit, works out which turn every piece of papyrus belongs to, and moves each turn back onto its own sheet.** No training, no annotation, no graphics card.
+
+![The same page of PHercParis4 on the spiral fit, after the point-by-point snap, after restack, and on a mesh traced by people: the letter is broken on the first two and whole on the last two](docs/reading.jpg)
+
+*The same page on four meshes. Top: papyrus fibres. Middle: the ink a published model sees there, with the published label as an orange line. This is the labelled band where the fit is worst, and in it the page of median gain, not the best one.
+Bottom row: the typical page, where the fit was already good and nothing changes.*
+
+| | spiral fit | each point to the nearest sheet (*snap*) | **restack** |
+|---|---|---|---|
+| **Does the page read better?** 59 pages of three scrolls, ink against published labels, mean AUC | 0.918 | 0.922 | **0.958** |
+| **Is the mesh on the right sheet?** PHerc0814 from end to end, share of 1.3 million reference points on their own turn ([a tuned result](#a-whole-scroll)) | 20.6% | 33.9% | **46.3%** |
+
+**Where it does not win**
+
+- On most pages nothing changes: 23 of the 59 read better, 2 read worse, 34 stay the same. One band of PHercParis4, the one in the picture, gives most of the gain.
+- Without that band the pages still read better than on the fit, but an advantage over the snap is not proven. On the two other scrolls the four pages go both ways.
+- Some points that were right end up wrong: 6% to 15% on PHercParis4, more on poor fits. A fit no better than chance needs a new fit, not this.
+
+**Ready to download:** the repaired mesh of PHerc0814, 82 turns as `tifxyz`, is `restack-PHerc0814.zip` (111 MB, CC BY-NC 4.0) on the [releases page](https://github.com/mucunfo/scroll-tools/releases).
+
+## Use it
 
 ```bash
 pip install numpy scipy numcodecs tifffile imagecodecs      # plus make and g++; the C++ part builds itself on the first run
@@ -13,16 +32,34 @@ python restack.py --fit FIT --pred SURFACE_PREDICTION.zarr --out OUT --work WORK
 - **In:** a folder of `tifxyz` (one per 360-degree turn, or the whole spiral in one grid plus `--umbilicus`) and the published surface
   prediction (`surface-m7`), from disk, `https://` or `s3://`.
 - **Out:** the same `tifxyz` layout, repaired; how stable each decision was; a map and a table of what changed turn.
-- CPU only, two threads. No training, no annotation. With `--work DIR` a stopped run goes on from the finished blocks and bands.
+- Two threads of a processor. With `--work DIR` a stopped run goes on from the finished blocks and bands. A first run that downloads its own data is under [Try it](#try-it); read [Before you run it](#before-you-run-it) for your own fit.
 - **Cost, measured on a shared 4-core machine:** PHerc0814, 384 slices: 12 minutes from nothing, downloads included, 1.7 GB of memory. PHercParis4, 384 slices with its 113,825 columns: 30 minutes once the blocks are read, 3.1 GB. Peak memory depends on the
   cross-section, not on the height. `--work` takes 0.1 GB of disk per band on PHerc0814 and about 0.7 GB on PHercParis4; without it the same space is used inside `--out` until the run ends.
+
+## Does the page read better?
+
+The same pages were rendered on every mesh, read by the same ink model and compared with the published ink labels, on the same points. Mean AUC, 1 = ink and bare papyrus told apart, 0.5 = chance:
+
+| pages | number | spiral fit | snap | **restack** | restack - fit (95%) | restack - snap (95%) | better / worse / same than the fit |
+|---|---|---|---|---|---|---|---|
+| **all**, 15.1 cm² | 59 | 0.918 | 0.922 | **0.958** | +0.040 (+0.012 to +0.073) | +0.035 (+0.008 to +0.070) | 23 / 2 / 34 |
+| where the fit held less than half of the page | 17 | 0.822 | 0.823 | **0.939** | +0.117 (+0.050 to +0.166) | +0.116 (+0.048 to +0.167) | 14 / 1 / 2 |
+| where it held half or more | 42 | 0.957 | 0.963 | **0.965** | +0.008 (-0.006 to +0.025) | +0.003 (-0.010 to +0.014) | 9 / 1 / 32 |
+| all but the band in the picture | 51 | 0.937 | 0.940 | **0.954** | +0.017 (+0.002 to +0.034) | +0.014 (-0.001 to +0.030) | 16 / 2 / 33 |
+
+- The published segments on which the labels were drawn, the ceiling, score 0.972. A second ink model gives the same picture (+0.037 over the fit, +0.032 over the snap).
+- The rules were committed before any ink map was made, and every page is reported. The first 45 pages came from bands drawn by lot or with the most labels. The other 14 come from the next two bands where the fit is weakest, chosen on purpose and declared before they were read.
+  So **+0.040 is not the gain to expect over a whole scroll**: the median page gains 0.002.
+- The ink models were trained on PHercParis4 and PHerc0814. That flatters the level of the AUC on every mesh; only the difference between meshes is a result.
+
+Protocol, every page with its interval, and the command that repeats a band: [bench/INK.md](bench/INK.md).
+
+## Is the mesh on the right sheet?
 
 ![PHercParis4, before and after](docs/PHercParis4.png)
 
 *PHercParis4 in the window of median gain, not the best one. Top: one colour per turn. Bottom: the turn that moved most, flattened. The dark
 patches and broken fibres of the fit are places where it leaves its sheet; the point-by-point snap adds jumps between sheets.*
-
-## Results
 
 The ruler is hard: a point of the reference counts only if the mesh passes within 3 voxels (29 µm) of it **on the one turn its whole piece
 follows**; every point stays in the denominator. *Chance* is the same score after pushing each piece 0 to 40 voxels away. *Gain* is against the fit, with
@@ -138,6 +175,7 @@ On PHercParis4 the published relative-winding notes in the band 16640 to 17024 a
 bash examples/run_0814.sh        # PHerc0814, slices 4480 to 4864: download, repair, score before and after
 bash examples/run_paris4.sh      # PHercParis4, the first rows of the table, with both rivals (0.9 GB of downloads)
 bash examples/run_1451.sh        # PHerc1451 against hand-traced fibres, three bands
+bash bench/reading.sh PHercParis4 17280      # the band in the first picture, from download to ink maps: 2 to 3 hours; also needs ../ink/requirements.txt
 ```
 
 The first one took 12.5 minutes from a clean clone, with 1.65 GB of memory at the peak, and prints 13.7% for the fit and 28.2% for the repaired mesh. We timed only the solves of the other two: 30 minutes for PHercParis4, 11 minutes for each of the three bands of PHerc1451.
@@ -172,4 +210,4 @@ The first one took 12.5 minutes from a clean clone, with 1.65 GB of memory at th
 
 `python -m unittest discover -s tests` checks the solver against brute force, that a good fit is left alone, that wrong turns are renumbered, that bands agree, that a mistake in one band does not climb into the next, and that wrong input is refused with a reason (invented data, to find defects).
 
-`bench/score.py` is the ruler, `bench/fetch_segments.py` gets published segments, `bench/hand.py` finds which way they wind, `bench/rivals.py` makes the two rivals, `bench/figure.py` draws the pictures. MIT licence.
+`bench/score.py` is the ruler, `bench/fetch_segments.py` gets published segments, `bench/hand.py` finds which way they wind, `bench/rivals.py` makes the two rivals, `bench/reading.py` is the reading test ([INK.md](bench/INK.md)), `bench/figure.py` draws the before and after pictures. MIT licence.

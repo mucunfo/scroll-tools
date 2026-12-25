@@ -68,7 +68,7 @@ To see what happens in between, the two bands not drawn where the fit is worst a
 
 ![before and after](../docs/reading.jpg)
 
-**In short.** 59 pages of three scrolls, 15.1 cm2 of labelled papyrus, all of them reported. Mean AUC against the published labels: **0.918 on the untouched fit, 0.922 after the snap, 0.958 after restack**, 0.972 on the segments traced by people. 23 pages read better after restack, 2 read worse, 34 stay within 0.02.
+**In short.** 59 pages of three scrolls, 15.1 cm2 of labelled papyrus, all of them reported. Mean AUC against the published labels: **0.918 on the untouched fit, 0.922 after the snap, 0.958 after restack**, 0.972 on the published segments the labels were drawn on. 23 pages read better after restack, 2 read worse, 34 stay within 0.02.
 
 - **The gain is where the fit had left its sheet.** On the 17 pages where it held less than half of the labelled papyrus the mean goes from 0.822 to 0.939 (14 better, 1 worse). On the other 42 it goes from 0.957 to 0.965, and the interval holds 0. The median page gains 0.002.
 - **One band, 17280, gives much of it.** Without that band the gain over the fit is +0.017 (+0.002 to +0.034), 16 better and 2 worse. The gain over the snap is then +0.014 (-0.001 to +0.030): **outside that band, an advantage over the snap is not shown.**
@@ -76,7 +76,7 @@ To see what happens in between, the two bands not drawn where the fit is worst a
 
 ## First round: 45 pages, 11.7 cm2
 
-**By the rule written beforehand, the repaired pages read better: mean AUC 0.917 on the untouched fit, 0.918 after the snap, 0.954 after restack, 0.971 on the segments traced by people.** 14 pages gain, 2 lose, 29 stay the same. **The gain is not spread over the scroll. Almost all of it comes from one band**, the one where the fit had left its sheets.
+**By the rule written beforehand, the repaired pages read better: mean AUC 0.917 on the untouched fit, 0.918 after the snap, 0.954 after restack, 0.971 on the published segments the labels were drawn on.** 14 pages gain, 2 lose, 29 stay the same. **The gain is not spread over the scroll. Almost all of it comes from one band**, the one where the fit had left its sheets.
 
 | Argus V3, all 45 pages | mean gain | 95% interval, groups drawn again | bands drawn again | median | worst page | best page | better / worse / same |
 |---|---|---|---|---|---|---|---|
@@ -87,7 +87,7 @@ To see what happens in between, the two bands not drawn where the fit is worst a
 
 Rectina M6 says the same: restack - fit +0.035 (+0.005 to +0.074), 13 / 3 / 29; restack - snap +0.034 (+0.002 to +0.078), 11 / 3 / 31.
 
-| band | pages | within 3 voxels: fit, snap, restack | AUC: fit | snap | `local` | **restack** | people | legible cells: fit, snap, restack, people |
+| band | pages | within 3 voxels: fit, snap, restack | AUC: fit | snap | `local` | **restack** | published segment | legible cells: fit, snap, restack, published segment |
 |---|---|---|---|---|---|---|---|---|
 | PHercParis4 9984 | 7 | 70%, 77%, 80% | 0.969 | 0.974 | 0.980 | **0.980** | 0.983 | 97%, 96%, 99%, 99% |
 | PHercParis4 13440 | 9 | 70%, 83%, 85% | 0.957 | 0.959 | 0.968 | **0.967** | 0.974 | 92%, 94%, 95%, 94% |
@@ -107,7 +107,7 @@ Rectina M6 says the same: restack - fit +0.035 (+0.005 to +0.074), 13 / 3 / 29; 
 
 **The gain over the fit shows here too: +0.047 (+0.015 to +0.061), 9 pages better, none worse, 5 the same. Over the snap it is +0.033, but the interval touches 0 (-0.000 to +0.051)**: 3 pages better, none worse, 11 the same.
 
-| band | pages | within 3 voxels: fit, snap, restack | AUC: fit | snap | `local` | **restack** | people | legible cells: fit, snap, restack, people |
+| band | pages | within 3 voxels: fit, snap, restack | AUC: fit | snap | `local` | **restack** | published segment | legible cells: fit, snap, restack, published segment |
 |---|---|---|---|---|---|---|---|---|
 | PHercParis4 7680 | 6 | 52%, 75%, 81% | 0.941 | 0.950 | 0.986 | **0.986** | 0.984 | 91%, 91%, 96%, 95% |
 | PHercParis4 10368 | 8 | 59%, 71%, 76% | 0.907 | 0.924 | 0.951 | **0.955** | 0.967 | 84%, 84%, 89%, 95% |
@@ -116,15 +116,15 @@ Here the snap helps as well (+0.014, 6 better, 1 worse). What restack adds to it
 
 ## Both rounds: 59 pages
 
-| | pages | restack - fit | 95%, groups | better / worse / same | restack - snap | 95%, groups | better / worse / same |
-|---|---|---|---|---|---|---|---|
-| **all, Argus V3** | 59 | **+0.040** | +0.012 to +0.073 | 23 / 2 / 34 | **+0.035** | +0.008 to +0.070 | 16 / 3 / 40 |
-| all, Rectina M6 | 59 | +0.037 | +0.012 to +0.067 | 19 / 3 / 37 | +0.032 | +0.007 to +0.065 | 14 / 3 / 42 |
-| without band 17280 | 51 | +0.017 | +0.002 to +0.034 | 16 / 2 / 33 | +0.014 | -0.001 to +0.030 | 8 / 3 / 40 |
-| fit holds less than half of the page | 17 | +0.117 | +0.050 to +0.166 | 14 / 1 / 2 | +0.116 | +0.048 to +0.167 | 14 / 1 / 2 |
-| fit holds half or more | 42 | +0.008 | -0.006 to +0.025 | 9 / 1 / 32 | +0.003 | -0.010 to +0.014 | 2 / 2 / 38 |
+| | pages | mean AUC: fit, snap, restack | restack - fit | 95%, groups | better / worse / same | restack - snap | 95%, groups | better / worse / same |
+|---|---|---|---|---|---|---|---|---|
+| **all, Argus V3** | 59 | 0.918, 0.922, 0.958 | **+0.040** | +0.012 to +0.073 | 23 / 2 / 34 | **+0.035** | +0.008 to +0.070 | 16 / 3 / 40 |
+| all, Rectina M6 | 59 | 0.922, 0.926, 0.958 | +0.037 | +0.012 to +0.067 | 19 / 3 / 37 | +0.032 | +0.007 to +0.065 | 14 / 3 / 42 |
+| without band 17280 | 51 | 0.937, 0.940, 0.954 | +0.017 | +0.002 to +0.034 | 16 / 2 / 33 | +0.014 | -0.001 to +0.030 | 8 / 3 / 40 |
+| fit holds less than half of the page | 17 | 0.822, 0.823, 0.939 | +0.117 | +0.050 to +0.166 | 14 / 1 / 2 | +0.116 | +0.048 to +0.167 | 14 / 1 / 2 |
+| fit holds half or more | 42 | 0.957, 0.963, 0.965 | +0.008 | -0.006 to +0.025 | 9 / 1 / 32 | +0.003 | -0.010 to +0.014 | 2 / 2 / 38 |
 
-Legible cells, all pages: 84% on the fit, 84% after the snap, **93% after restack**, 96% on the segments traced by people. Worst page: -0.142 (PHerc0841). Worst page of PHercParis4: -0.016.
+Legible cells, all pages: 84% on the fit, 84% after the snap, **93% after restack**, 96% on the published segments. Worst page: -0.142 (PHerc0841). Worst page of PHercParis4: -0.016.
 
 **Do not read +0.040 as the gain for a whole scroll.** The second round went to weak bands on purpose. In the nine labelled bands of PHercParis4 that were not read the fit holds 62% to 78% of the labelled papyrus, about as much as in bands 9984, 13440 and 15744 (70% to 81%), where the mean gain was +0.005.
 
@@ -137,7 +137,7 @@ Legible cells, all pages: 84% on the fit, 84% after the snap, **93% after restac
 
 <details><summary>59 pages</summary>
 
-| page | round | labelled cm² | fit on its sheet | AUC: fit | snap | restack | people | restack - fit, 95% | restack - snap, 95% |
+| page | round | labelled cm² | fit on its sheet | AUC: fit | snap | restack | published segment | restack - fit, 95% | restack - snap, 95% |
 |---|---|---|---|---|---|---|---|---|---|
 | 0841 14464 20260220214732 1 | 1 | 0.18 | 54% | 0.717 | 0.721 | 0.574 | 0.826 | -0.142 (-0.26 to -0.04) | -0.147 (-0.27 to -0.05) |
 | 0841 14464 20260220213127 2 | 1 | 0.21 | 41% | 0.788 | 0.793 | 0.755 | 0.861 | -0.032 (-0.09 to +0.01) | -0.038 (-0.09 to +0.00) |
@@ -205,6 +205,7 @@ Legible cells, all pages: 84% on the fit, 84% after the snap, **93% after restac
 
 - The second round, for the reason given above, declared before it was read.
 - The split at one half, the rows without band 17280, the check one turn further in and out, and the check for holes were thought of after the first scores were seen. They explain the result and are not part of the test.
+- The results first called all the published segments "traced by people". As far as we know that holds for PHercParis4. Of the three of PHerc0841 two were grown automatically (`auto_grown` in their names), and for the one of PHerc0814 the data do not say. The words were corrected on 25 December 2026, and the mean AUC of each subset was added to the table of both rounds; no number changed.
 - The program keeps every page of every mesh in a file of its own, so that a stopped run goes on. No rule, page or score changed with it.
 
 ## To repeat
