@@ -1,8 +1,8 @@
 """Score one method on one block.
 
-usage: score.py BLOCK NAME FOLDER [--local] [--cost cost.json]
+usage: score.py BLOCK NAME FOLDER... [--local] [--cost cost.json]
 
-FOLDER holds one tifxyz per patch (any depth), in voxels of the scroll's m7 prediction, or in block voxels with --local.
+With more than one FOLDER the patches of all of them are scored as one method: what two sets cover together. FOLDER holds one tifxyz per patch (any depth), in voxels of the scroll's m7 prediction, or in block voxels with --local.
 Prints the row and writes WORK/results/BLOCK/NAME.json. Definitions: PROTOCOL.md, section 5.
 """
 import argparse, sys
@@ -77,9 +77,9 @@ def row(b, m, R, k='0.1'):
 
 
 if __name__ == '__main__':
-    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); a.add_argument('block'); a.add_argument('name'); a.add_argument('folder'); a.add_argument('--local', action='store_true'); a.add_argument('--cost'); a.add_argument('--quiet', action='store_true'); a.add_argument('--near', type=float, default=NEAR, help='voxels off the sheet that still count; the protocol says 4'); a = a.parse_args()
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); a.add_argument('block'); a.add_argument('name'); a.add_argument('folder', nargs='+'); a.add_argument('--local', action='store_true'); a.add_argument('--cost'); a.add_argument('--quiet', action='store_true'); a.add_argument('--near', type=float, default=NEAR, help='voxels off the sheet that still count; the protocol says 4'); a = a.parse_args()
     if a.near != NEAR: NEAR = a.near; a.name += f'@near{a.near:g}'
-    b = block(a.block); ref = dict(np.load(f'{WORK}/ref/{a.block}.npz')); R = score(ref, patches(a.folder, (0, 0, 0) if a.local else b['o']), b['n'], SCROLLS[b['scroll']]['um'])
+    b = block(a.block); ref = dict(np.load(f'{WORK}/ref/{a.block}.npz')); R = score(ref, [(f'{k}/{n}' if len(a.folder) > 1 else n, P, ok) for k, d in enumerate(a.folder) for n, P, ok in patches(d, (0, 0, 0) if a.local else b['o'])], b['n'], SCROLLS[b['scroll']]['um'])
     if a.cost: c = json.load(open(a.cost)); R['cost'] = dict(cpu_s=sum(x['cpu_s'] for x in c), rss_gb=max(x['rss_gb'] for x in c)) if isinstance(c, list) else c        # a list of steps (cost.py) or one record
     os.makedirs(f'{WORK}/results/{a.block}', exist_ok=True); json.dump(R, open(f'{WORK}/results/{a.block}/{a.name}.json', 'w'), default=float, indent=1)
     if not a.quiet: print(HEAD); [print(row(a.block, f'{a.name} >={k}', R, k)) for k in ('0.02', '0.1', '0.5', '0.1_all')]
