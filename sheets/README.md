@@ -26,7 +26,7 @@ python sheets.py $M7_0139 out/first --z 3456:4032 --y 2880:4032 --x 2304:3456   
 
 ## Results
 
-*Purity* is the share of a sheet that stays on one winding. It can be checked only where published meshes exist: a fifth of our area. *Covered* is the share of those meshes that got a sheet. Sheets of 0.1 cm² or more count. The official tools were stopped at about 440 processor seconds; the track graph was still gaining.
+*Purity* is the share of a sheet that stays on one winding. It can be checked only where published meshes exist: 19 % of our area on the nine blocks. *Covered* is the share of those meshes that got a sheet. Sheets of 0.1 cm² or more count. The official tools were stopped at about 440 processor seconds; the track graph was still gaining.
 
 | | covered: mean, worst block | purity: mean, worst block | mixed patches | processor time |
 |---|---|---|---|---|
