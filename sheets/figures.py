@@ -67,7 +67,8 @@ def outline(sheets, z, margin=60):
 
 def section(a):
     idx = index(a.out); sheets = idx['sheets']; um = idx['voxel_um']; z = int(a.what); col = colours(sheets); box = outline(sheets, z); H = 1160; W = round(H * (box[1][1] - box[1][0]) / (box[0][1] - box[0][0]))
-    zoom = [[int(v) for v in b.split(':')] for b in a.zoom]; h = (H - 12) // 2; w = round(h * (zoom[1][1] - zoom[1][0]) / (zoom[0][1] - zoom[0][0])); im = Image.new('RGB', (W + 12 + w, H)); im.paste(lines(slice_of(a.ct, z, box, 1, (W, H), 120), a.out, sheets, col, z, box, 2, idx['per_prediction_voxel']), (0, 0))
+    mid = [(b[0] + b[1]) // 2 for b in box]                         # without --zoom: the middle of the slice
+    zoom = [[int(v) for v in b.split(':')] for b in a.zoom] if a.zoom else [[m - 300, m + 300] for m in mid]; h = (H - 12) // 2; w = round(h * (zoom[1][1] - zoom[1][0]) / (zoom[0][1] - zoom[0][0])); im = Image.new('RGB', (W + 12 + w, H)); im.paste(lines(slice_of(a.ct, z, box, 1, (W, H), 120), a.out, sheets, col, z, box, 2, idx['per_prediction_voxel']), (0, 0))
     small = slice_of(a.ct, z, zoom, 0, (w, h)); im.paste(small, (W + 12, 0)); im.paste(lines(Image.eval(small, lambda v: v * .6), a.out, sheets, col, z, zoom, 2, idx['per_prediction_voxel']), (W + 12, H - h)); d = ImageDraw.Draw(im); k = H / (box[0][1] - box[0][0])
     d.rectangle([(zoom[1][0] - box[1][0]) * k, (zoom[0][0] - box[0][0]) * k, (zoom[1][1] - box[1][0]) * k, (zoom[0][1] - box[0][0]) * k], outline=WHITE, width=4)
     text(d, (16, 12), 'a line in one colour = one sheet', 34); text(d, (W + 26, 10), 'CT'); text(d, (W + 26, H - h + 10), 'CT + sheets'); bar(d, W - 24, H - 24, k / um * 1e4, 1, '1 cm'); bar(d, W + w - 12, H - 24, h / (zoom[0][1] - zoom[0][0]) / um * 1e3, 1, '1 mm'); return im

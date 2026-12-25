@@ -241,6 +241,6 @@ The first three are equal within 0.003 on the tuning pages; Argus V3 is the defa
 - `--hold-out Z0:Z1` blanks a range of the scan as it is read, for people who keep test data apart.
 - The layers agree with the published surface volume of the same mesh (PHerc0841 w00, four windows of 512 x 512 pixels, 28 layers): mean r 0.98, and 0.03 to 0.29 with the order of the layers reversed.
 - Every table can be made again with one command: [`eval/`](eval).
-- `python -m pytest tests` runs on a synthetic volume in half a minute. Tested with Python 3.13 on Linux.
+- `pip install pytest`, then `python -m pytest tests`: runs on a synthetic volume in half a minute. Tested with Python 3.13 on Linux.
 
 Code: MIT. The pictures are made from Vesuvius Challenge data, CC BY-NC 4.0. Models belong to their authors: [Argus V3](https://huggingface.co/ruiconte/argus-v3), [Rectina](https://huggingface.co/evilaliv3/rectina), [Reader V3](https://huggingface.co/domenicor046/reader-v3), [Reader V4](https://huggingface.co/domenicor046/reader-v4), [ink_9um](https://huggingface.co/scrollprize/ink_9um); the INT8 file compared above is from [vesuvius-lite](https://huggingface.co/archie-fox/vesuvius-lite-onnx).
