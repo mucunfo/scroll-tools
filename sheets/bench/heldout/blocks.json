@@ -1,0 +1,346 @@
+{
+ "note": "corner o = z, y, x and side n in voxels of the m7 surface prediction, as in ../blocks.json. role block: the 14 blocks of the table; cube: the small cubes (0139-b384 and 0139-d384 have no published mesh in them and no score); ink: blocks added for the ink part, those with most ink label",
+ "blocks": [
+  {
+   "id": "1667-a384",
+   "scroll": "PHerc1667",
+   "role": "cube",
+   "o": [
+    896,
+    1024,
+    2048
+   ],
+   "n": 384
+  },
+  {
+   "id": "1667-a640",
+   "scroll": "PHerc1667",
+   "role": "block",
+   "o": [
+    768,
+    896,
+    1920
+   ],
+   "n": 640
+  },
+  {
+   "id": "1667-b384",
+   "scroll": "PHerc1667",
+   "role": "cube",
+   "o": [
+    2816,
+    2432,
+    1024
+   ],
+   "n": 384
+  },
+  {
+   "id": "1667-b640",
+   "scroll": "PHerc1667",
+   "role": "block",
+   "o": [
+    2688,
+    2304,
+    896
+   ],
+   "n": 640
+  },
+  {
+   "id": "1667-c384",
+   "scroll": "PHerc1667",
+   "role": "cube",
+   "o": [
+    3072,
+    1920,
+    640
+   ],
+   "n": 384
+  },
+  {
+   "id": "1667-c640",
+   "scroll": "PHerc1667",
+   "role": "block",
+   "o": [
+    2944,
+    1792,
+    512
+   ],
+   "n": 640
+  },
+  {
+   "id": "1667-d384",
+   "scroll": "PHerc1667",
+   "role": "cube",
+   "o": [
+    5248,
+    1152,
+    1152
+   ],
+   "n": 384
+  },
+  {
+   "id": "1667-d640",
+   "scroll": "PHerc1667",
+   "role": "block",
+   "o": [
+    5120,
+    1024,
+    1024
+   ],
+   "n": 640
+  },
+  {
+   "id": "1667-e384",
+   "scroll": "PHerc1667",
+   "role": "cube",
+   "o": [
+    6656,
+    1664,
+    640
+   ],
+   "n": 384
+  },
+  {
+   "id": "1667-e640",
+   "scroll": "PHerc1667",
+   "role": "block",
+   "o": [
+    6528,
+    1536,
+    512
+   ],
+   "n": 640
+  },
+  {
+   "id": "1667-f384",
+   "scroll": "PHerc1667",
+   "role": "cube",
+   "o": [
+    8064,
+    1408,
+    2688
+   ],
+   "n": 384
+  },
+  {
+   "id": "1667-f640",
+   "scroll": "PHerc1667",
+   "role": "block",
+   "o": [
+    7936,
+    1280,
+    2560
+   ],
+   "n": 640
+  },
+  {
+   "id": "P4-a384",
+   "scroll": "PHercParis4",
+   "role": "cube",
+   "o": [
+    11264,
+    3584,
+    3072
+   ],
+   "n": 384
+  },
+  {
+   "id": "P4-a1024",
+   "scroll": "PHercParis4",
+   "role": "block",
+   "o": [
+    11000,
+    3264,
+    2752
+   ],
+   "n": 1024
+  },
+  {
+   "id": "P4-b384",
+   "scroll": "PHercParis4",
+   "role": "cube",
+   "o": [
+    11264,
+    2048,
+    2432
+   ],
+   "n": 384
+  },
+  {
+   "id": "P4-b1024",
+   "scroll": "PHercParis4",
+   "role": "block",
+   "o": [
+    11000,
+    1728,
+    2112
+   ],
+   "n": 1024
+  },
+  {
+   "id": "P4-c384",
+   "scroll": "PHercParis4",
+   "role": "cube",
+   "o": [
+    11520,
+    1536,
+    3584
+   ],
+   "n": 384
+  },
+  {
+   "id": "P4-c1024",
+   "scroll": "PHercParis4",
+   "role": "block",
+   "o": [
+    11200,
+    1216,
+    3264
+   ],
+   "n": 1024
+  },
+  {
+   "id": "P4-d384",
+   "scroll": "PHercParis4",
+   "role": "cube",
+   "o": [
+    11264,
+    3200,
+    2432
+   ],
+   "n": 384
+  },
+  {
+   "id": "P4-d1024",
+   "scroll": "PHercParis4",
+   "role": "block",
+   "o": [
+    11000,
+    2880,
+    2112
+   ],
+   "n": 1024
+  },
+  {
+   "id": "0139-a384",
+   "scroll": "PHerc0139",
+   "role": "cube",
+   "o": [
+    5773,
+    2176,
+    3417
+   ],
+   "n": 384
+  },
+  {
+   "id": "0139-a1024",
+   "scroll": "PHerc0139",
+   "role": "block",
+   "o": [
+    5317,
+    1856,
+    3097
+   ],
+   "n": 1024
+  },
+  {
+   "id": "0139-b384",
+   "scroll": "PHerc0139",
+   "role": "cube",
+   "o": [
+    5405,
+    2790,
+    1197
+   ],
+   "n": 384
+  },
+  {
+   "id": "0139-b1024",
+   "scroll": "PHerc0139",
+   "role": "block",
+   "o": [
+    5229,
+    2470,
+    877
+   ],
+   "n": 1024
+  },
+  {
+   "id": "0139-c384",
+   "scroll": "PHerc0139",
+   "role": "cube",
+   "o": [
+    5771,
+    3203,
+    4115
+   ],
+   "n": 384
+  },
+  {
+   "id": "0139-c1024",
+   "scroll": "PHerc0139",
+   "role": "block",
+   "o": [
+    5317,
+    2883,
+    3795
+   ],
+   "n": 1024
+  },
+  {
+   "id": "0139-d384",
+   "scroll": "PHerc0139",
+   "role": "cube",
+   "o": [
+    5772,
+    1786,
+    3270
+   ],
+   "n": 384
+  },
+  {
+   "id": "0139-d1024",
+   "scroll": "PHerc0139",
+   "role": "block",
+   "o": [
+    5317,
+    1466,
+    2950
+   ],
+   "n": 1024
+  },
+  {
+   "id": "P4-ink1",
+   "scroll": "PHercParis4",
+   "role": "ink",
+   "o": [
+    11000,
+    3072,
+    3776
+   ],
+   "n": 1024
+  },
+  {
+   "id": "P4-ink2",
+   "scroll": "PHercParis4",
+   "role": "ink",
+   "o": [
+    11000,
+    3392,
+    4544
+   ],
+   "n": 1024
+  },
+  {
+   "id": "0139-ink1",
+   "scroll": "PHerc0139",
+   "role": "ink",
+   "o": [
+    5229,
+    2688,
+    3392
+   ],
+   "n": 1024
+  }
+ ]
+}

@@ -2,3 +2,4 @@ libsheets.so
 libsheets.so.tmp
 __pycache__/
 bench/work/
+bench/heldout/work/

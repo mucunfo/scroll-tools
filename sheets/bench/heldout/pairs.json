@@ -1,0 +1,723 @@
+{
+ "note": "ink on traced sheets and on the published mesh of the same papyrus, at the same labelled points. cells: part of the mesh whose labelled points inside the block are compared; read: rows and columns of the mesh that were read, with the mask of read_cells.npz. A pair without AUC had labelled points of one kind only",
+ "axis": {
+  "PHercParis4": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercParis4/representations/umbilicus/20260411134726-umbilicus-20260524235033.json",
+  "PHerc0139": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0139/representations/umbilicus/20260102150214-umbilicus-20260826112529.json"
+ },
+ "pairs": [
+  {
+   "block": "1667-a640",
+   "scroll": "PHerc1667",
+   "segment": "20240304144031-w018_20240304144031_flatboi",
+   "mesh": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1667/segments/20240304144031-w018_20240304144031_flatboi/mesh/20240304144031-on-20251217075048-2.399um.tifxyz/",
+   "labels": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1667/segments/20240304144031-w018_20240304144031_flatboi/ink-labels/2.399um-volume-20251217075048/20260918/",
+   "label_step": 20.0,
+   "level": 2,
+   "cells": [
+    "88:314",
+    "270:4598"
+   ],
+   "read": [
+    "119:650",
+    "96:4894"
+   ],
+   "labelled_points": 41656,
+   "labelled_cm2": 0.1534,
+   "ink_share": 0.2413,
+   "with_sheet": 0.6337,
+   "compared_points": 26397,
+   "compared_cm2": 0.0972,
+   "auc_published": 0.9494,
+   "auc_traced": 0.9378,
+   "ap_published": 0.9191,
+   "ap_traced": 0.9097,
+   "auc_traced_holes_as_no_ink": 0.9073,
+   "sides": {
+    "right": 3
+   }
+  },
+  {
+   "block": "1667-b640",
+   "scroll": "PHerc1667",
+   "segment": "20240304144031-w018_20240304144031_flatboi",
+   "mesh": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1667/segments/20240304144031-w018_20240304144031_flatboi/mesh/20240304144031-on-20251217075048-2.399um.tifxyz/",
+   "labels": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1667/segments/20240304144031-w018_20240304144031_flatboi/ink-labels/2.399um-volume-20251217075048/20260918/",
+   "label_step": 20.0,
+   "level": 2,
+   "cells": [
+    "611:783",
+    "763:4497"
+   ],
+   "read": [
+    "564:844",
+    "715:4561"
+   ],
+   "labelled_points": 40986,
+   "labelled_cm2": 0.151,
+   "ink_share": 0.3913,
+   "with_sheet": 0.8993,
+   "compared_points": 36858,
+   "compared_cm2": 0.1358,
+   "auc_published": 0.8534,
+   "auc_traced": 0.7877,
+   "ap_published": 0.8527,
+   "ap_traced": 0.7636,
+   "auc_traced_holes_as_no_ink": 0.8133,
+   "sides": {
+    "right": 3
+   }
+  },
+  {
+   "block": "1667-b640",
+   "scroll": "PHerc1667",
+   "segment": "20251212185248-w029_20251212185248662_flatboi",
+   "mesh": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1667/segments/20251212185248-w029_20251212185248662_flatboi/mesh/20251212185248-on-20251217075048-2.399um.tifxyz/",
+   "labels": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1667/segments/20251212185248-w029_20251212185248662_flatboi/ink-labels/2.399um-volume-20251217075048/20260918/",
+   "label_step": 20.0,
+   "level": 2,
+   "cells": [
+    "412:576",
+    "5:1420"
+   ],
+   "read": [
+    "48:643",
+    "5:1472"
+   ],
+   "labelled_points": 28208,
+   "labelled_cm2": 0.1039,
+   "ink_share": 0.2388,
+   "with_sheet": 0.9425,
+   "compared_points": 26585,
+   "compared_cm2": 0.0979,
+   "auc_published": 0.9767,
+   "auc_traced": 0.9678,
+   "ap_published": 0.9389,
+   "ap_traced": 0.9132,
+   "auc_traced_holes_as_no_ink": 0.9542,
+   "sides": {
+    "right": 1
+   }
+  },
+  {
+   "block": "1667-c640",
+   "scroll": "PHerc1667",
+   "segment": "20240304144031-w018_20240304144031_flatboi",
+   "mesh": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1667/segments/20240304144031-w018_20240304144031_flatboi/mesh/20240304144031-on-20251217075048-2.399um.tifxyz/",
+   "labels": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1667/segments/20240304144031-w018_20240304144031_flatboi/ink-labels/2.399um-volume-20251217075048/20260918/",
+   "label_step": 20.0,
+   "level": 2,
+   "cells": [
+    "682:834",
+    "850:4608"
+   ],
+   "read": [
+    "14:895",
+    "479:4634"
+   ],
+   "labelled_points": 28923,
+   "labelled_cm2": 0.1065,
+   "ink_share": 0.1786,
+   "with_sheet": 0.966,
+   "compared_points": 27939,
+   "compared_cm2": 0.1029,
+   "auc_published": 0.8845,
+   "auc_traced": 0.7229,
+   "ap_published": 0.7368,
+   "ap_traced": 0.4094,
+   "auc_traced_holes_as_no_ink": 0.6682,
+   "sides": {
+    "right": 3
+   }
+  },
+  {
+   "block": "1667-c640",
+   "scroll": "PHerc1667",
+   "segment": "20240304161941-w023_20240304161941_flatboi",
+   "mesh": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1667/segments/20240304161941-w023_20240304161941_flatboi/mesh/20240304161941-on-20251217075048-2.399um.tifxyz/",
+   "labels": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1667/segments/20240304161941-w023_20240304161941_flatboi/ink-labels/2.399um-volume-20251217075048/20260918/",
+   "label_step": 20.0,
+   "level": 2,
+   "cells": [
+    "654:814",
+    "178:4763"
+   ],
+   "read": [
+    "4:874",
+    "110:4753"
+   ],
+   "labelled_points": 16104,
+   "labelled_cm2": 0.0593,
+   "ink_share": 0.0925,
+   "with_sheet": 0.9451,
+   "compared_points": 15220,
+   "compared_cm2": 0.0561,
+   "auc_published": 0.7461,
+   "auc_traced": 0.7799,
+   "ap_published": 0.1624,
+   "ap_traced": 0.1945,
+   "auc_traced_holes_as_no_ink": 0.7832,
+   "sides": {
+    "right": 1
+   }
+  },
+  {
+   "block": "1667-d640",
+   "scroll": "PHerc1667",
+   "segment": "20240304141531-w013_20240304141531_flatboi",
+   "mesh": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1667/segments/20240304141531-w013_20240304141531_flatboi/mesh/20240304141531-on-20251217075048-2.399um.tifxyz/",
+   "labels": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1667/segments/20240304141531-w013_20240304141531_flatboi/ink-labels/2.399um-volume-20251217075048/20260918/",
+   "label_step": 20.0,
+   "level": 2,
+   "cells": [
+    "1146:1305",
+    "28:3713"
+   ],
+   "read": [
+    "1146:1305",
+    "28:3713"
+   ],
+   "labelled_points": 33235,
+   "labelled_cm2": 0.1224,
+   "ink_share": 0.2884,
+   "with_sheet": 0.8537,
+   "compared_points": 28373,
+   "compared_cm2": 0.1045,
+   "auc_published": 0.9229,
+   "auc_traced": 0.8596,
+   "ap_published": 0.8331,
+   "ap_traced": 0.717,
+   "auc_traced_holes_as_no_ink": 0.7122,
+   "sides": {
+    "right": 4
+   }
+  },
+  {
+   "block": "1667-d640",
+   "scroll": "PHerc1667",
+   "segment": "20240304144031-w018_20240304144031_flatboi",
+   "mesh": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1667/segments/20240304144031-w018_20240304144031_flatboi/mesh/20240304144031-on-20251217075048-2.399um.tifxyz/",
+   "labels": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1667/segments/20240304144031-w018_20240304144031_flatboi/ink-labels/2.399um-volume-20251217075048/20260918/",
+   "label_step": 20.0,
+   "level": 2,
+   "cells": [
+    "1142:1313",
+    "31:4822"
+   ],
+   "read": [
+    "1142:1313",
+    "31:4822"
+   ],
+   "labelled_points": 186512,
+   "labelled_cm2": 0.687,
+   "ink_share": 0.2838,
+   "with_sheet": 0.9015,
+   "compared_points": 168139,
+   "compared_cm2": 0.6193,
+   "auc_published": 0.9274,
+   "auc_traced": 0.9094,
+   "ap_published": 0.8611,
+   "ap_traced": 0.8231,
+   "auc_traced_holes_as_no_ink": 0.8525,
+   "sides": {
+    "right": 6
+   }
+  },
+  {
+   "block": "1667-d640",
+   "scroll": "PHerc1667",
+   "segment": "20240304161941-w023_20240304161941_flatboi",
+   "mesh": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1667/segments/20240304161941-w023_20240304161941_flatboi/mesh/20240304161941-on-20251217075048-2.399um.tifxyz/",
+   "labels": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1667/segments/20240304161941-w023_20240304161941_flatboi/ink-labels/2.399um-volume-20251217075048/20260918/",
+   "label_step": 20.0,
+   "level": 2,
+   "cells": [
+    "1097:1292",
+    "394:4970"
+   ],
+   "read": [
+    "1097:1292",
+    "394:4970"
+   ],
+   "labelled_points": 78524,
+   "labelled_cm2": 0.2892,
+   "ink_share": 0.3596,
+   "with_sheet": 0.9199,
+   "compared_points": 72232,
+   "compared_cm2": 0.2661,
+   "auc_published": 0.9041,
+   "auc_traced": 0.8936,
+   "ap_published": 0.8724,
+   "ap_traced": 0.846,
+   "auc_traced_holes_as_no_ink": 0.8708,
+   "sides": {
+    "right": 6
+   }
+  },
+  {
+   "block": "1667-e640",
+   "scroll": "PHerc1667",
+   "segment": "20251212185248-w029_20251212185248662_flatboi",
+   "mesh": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1667/segments/20251212185248-w029_20251212185248662_flatboi/mesh/20251212185248-on-20251217075048-2.399um.tifxyz/",
+   "labels": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1667/segments/20251212185248-w029_20251212185248662_flatboi/ink-labels/2.399um-volume-20251217075048/20260918/",
+   "label_step": 20.0,
+   "level": 2,
+   "cells": [
+    "1250:1410",
+    "244:1548"
+   ],
+   "read": [
+    "1238:1487",
+    "289:1548"
+   ],
+   "labelled_points": 21712,
+   "labelled_cm2": 0.08,
+   "ink_share": 0.2543,
+   "with_sheet": 0.7725,
+   "compared_points": 16772,
+   "compared_cm2": 0.0618,
+   "auc_published": 0.8449,
+   "auc_traced": 0.8282,
+   "ap_published": 0.7365,
+   "ap_traced": 0.7043,
+   "auc_traced_holes_as_no_ink": 0.8508,
+   "sides": {
+    "right": 3
+   }
+  },
+  {
+   "block": "P4-ink1",
+   "scroll": "PHercParis4",
+   "segment": "20230702185753",
+   "mesh": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercParis4/segments/20230702185753/mesh/20230702185753-on-20260411134726-2.4um.tifxyz/",
+   "labels": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercParis4/segments/20230702185753/ink-labels/2.4um-volume-20260411134726/20260918/",
+   "label_step": 20.0,
+   "level": 2,
+   "cells": [
+    "1446:1762",
+    "111:1627"
+   ],
+   "read": [
+    "1446:1762",
+    "111:1627"
+   ],
+   "labelled_points": 173700,
+   "labelled_cm2": 0.6403,
+   "ink_share": 0.2844,
+   "with_sheet": 0.714,
+   "compared_points": 124024,
+   "compared_cm2": 0.4572,
+   "auc_published": 0.9869,
+   "auc_traced": 0.9647,
+   "ap_published": 0.9686,
+   "ap_traced": 0.9271,
+   "auc_traced_holes_as_no_ink": 0.7856,
+   "sides": {
+    "right": 3
+   }
+  },
+  {
+   "block": "P4-ink1",
+   "scroll": "PHercParis4",
+   "segment": "20231007101619",
+   "mesh": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercParis4/segments/20231007101619/mesh/20231007101619-on-20260411134726-2.4um.tifxyz/",
+   "labels": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercParis4/segments/20231007101619/ink-labels/2.4um-volume-20260411134726/20260918/",
+   "label_step": 20.0,
+   "level": 2,
+   "cells": [
+    "1459:1771",
+    "474:5209"
+   ],
+   "read": [
+    "1459:1771",
+    "474:5209"
+   ],
+   "labelled_points": 17776,
+   "labelled_cm2": 0.0655,
+   "ink_share": 0.0755,
+   "with_sheet": 0.9716,
+   "compared_points": 17271,
+   "compared_cm2": 0.0637,
+   "auc_published": 0.9975,
+   "auc_traced": 0.8977,
+   "ap_published": 0.9735,
+   "ap_traced": 0.6115,
+   "auc_traced_holes_as_no_ink": 0.7804,
+   "sides": {
+    "right": 1
+   }
+  },
+  {
+   "block": "P4-ink1",
+   "scroll": "PHercParis4",
+   "segment": "20231012184424",
+   "mesh": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercParis4/segments/20231012184424/mesh/20231012184424-on-20260411134726-2.4um.tifxyz/",
+   "labels": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercParis4/segments/20231012184424/ink-labels/2.4um-volume-20260411134726/20260918/",
+   "label_step": 20.0,
+   "level": 2,
+   "cells": [
+    "1428:1747",
+    "336:3495"
+   ],
+   "read": [
+    "1428:1747",
+    "336:3495"
+   ],
+   "labelled_points": 790003,
+   "labelled_cm2": 2.9123,
+   "ink_share": 0.2202,
+   "with_sheet": 0.7619,
+   "compared_points": 601901,
+   "compared_cm2": 2.2188,
+   "auc_published": 0.9773,
+   "auc_traced": 0.945,
+   "ap_published": 0.9276,
+   "ap_traced": 0.874,
+   "auc_traced_holes_as_no_ink": 0.7129,
+   "sides": {
+    "right": 6
+   }
+  },
+  {
+   "block": "P4-ink1",
+   "scroll": "PHercParis4",
+   "segment": "20231031143852",
+   "mesh": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercParis4/segments/20231031143852/mesh/20231031143852-on-20260411134726-2.4um.tifxyz/",
+   "labels": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercParis4/segments/20231031143852/ink-labels/2.4um-volume-20260411134726/20260918/",
+   "label_step": 20.0,
+   "level": 2,
+   "cells": [
+    "613:929",
+    "137:2157"
+   ],
+   "read": [
+    "613:929",
+    "137:2157"
+   ],
+   "labelled_points": 32114,
+   "labelled_cm2": 0.1184,
+   "ink_share": 0.0,
+   "with_sheet": 0.5835,
+   "compared_points": 18739,
+   "compared_cm2": 0.0691,
+   "auc_published": null,
+   "auc_traced": null,
+   "ap_published": null,
+   "ap_traced": null,
+   "auc_traced_holes_as_no_ink": null,
+   "sides": {
+    "right": 3
+   }
+  },
+  {
+   "block": "P4-ink1",
+   "scroll": "PHercParis4",
+   "segment": "20231106155351",
+   "mesh": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercParis4/segments/20231106155351/mesh/20231106155351-on-20260411134726-2.4um.tifxyz/",
+   "labels": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercParis4/segments/20231106155351/ink-labels/2.4um-volume-20260411134726/20260918/",
+   "label_step": 20.0,
+   "level": 2,
+   "cells": [
+    "618:931",
+    "86:2508"
+   ],
+   "read": [
+    "646:942",
+    "70:2531"
+   ],
+   "labelled_points": 247398,
+   "labelled_cm2": 0.912,
+   "ink_share": 0.3179,
+   "with_sheet": 0.6484,
+   "compared_points": 160421,
+   "compared_cm2": 0.5914,
+   "auc_published": 0.971,
+   "auc_traced": 0.908,
+   "ap_published": 0.9397,
+   "ap_traced": 0.8511,
+   "auc_traced_holes_as_no_ink": 0.6725,
+   "sides": {
+    "right": 7
+   }
+  },
+  {
+   "block": "P4-ink1",
+   "scroll": "PHercParis4",
+   "segment": "20231210121321",
+   "mesh": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercParis4/segments/20231210121321/mesh/20231210121321-on-20260411134726-2.4um.tifxyz/",
+   "labels": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercParis4/segments/20231210121321/ink-labels/2.4um-volume-20260411134726/20260918/",
+   "label_step": 20.0,
+   "level": 2,
+   "cells": [
+    "1432:1735",
+    "145:1971"
+   ],
+   "read": [
+    "1373:1689",
+    "129:1971"
+   ],
+   "labelled_points": 201166,
+   "labelled_cm2": 0.7416,
+   "ink_share": 0.2882,
+   "with_sheet": 0.9616,
+   "compared_points": 193446,
+   "compared_cm2": 0.7131,
+   "auc_published": 0.9629,
+   "auc_traced": 0.9427,
+   "ap_published": 0.9033,
+   "ap_traced": 0.8996,
+   "auc_traced_holes_as_no_ink": 0.9421,
+   "sides": {
+    "right": 3
+   }
+  },
+  {
+   "block": "P4-ink2",
+   "scroll": "PHercParis4",
+   "segment": "20230702185753",
+   "mesh": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercParis4/segments/20230702185753/mesh/20230702185753-on-20260411134726-2.4um.tifxyz/",
+   "labels": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercParis4/segments/20230702185753/ink-labels/2.4um-volume-20260411134726/20260918/",
+   "label_step": 20.0,
+   "level": 2,
+   "cells": [
+    "1444:1759",
+    "37:1675"
+   ],
+   "read": [
+    "1392:1811",
+    "37:1685"
+   ],
+   "labelled_points": 153867,
+   "labelled_cm2": 0.5672,
+   "ink_share": 0.3123,
+   "with_sheet": 0.7975,
+   "compared_points": 122714,
+   "compared_cm2": 0.4524,
+   "auc_published": 0.9865,
+   "auc_traced": 0.9663,
+   "ap_published": 0.971,
+   "ap_traced": 0.9202,
+   "auc_traced_holes_as_no_ink": 0.7924,
+   "sides": {
+    "right": 5,
+    "wrong": 1
+   }
+  },
+  {
+   "block": "P4-ink2",
+   "scroll": "PHercParis4",
+   "segment": "20231007101619",
+   "mesh": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercParis4/segments/20231007101619/mesh/20231007101619-on-20260411134726-2.4um.tifxyz/",
+   "labels": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercParis4/segments/20231007101619/ink-labels/2.4um-volume-20260411134726/20260918/",
+   "label_step": 20.0,
+   "level": 2,
+   "cells": [
+    "1490:1800",
+    "54:5256"
+   ],
+   "read": [
+    "1497:1829",
+    "24:5256"
+   ],
+   "labelled_points": 196085,
+   "labelled_cm2": 0.7228,
+   "ink_share": 0.3505,
+   "with_sheet": 0.7946,
+   "compared_points": 155800,
+   "compared_cm2": 0.5743,
+   "auc_published": 0.9279,
+   "auc_traced": 0.9009,
+   "ap_published": 0.9131,
+   "ap_traced": 0.8852,
+   "auc_traced_holes_as_no_ink": 0.8309,
+   "sides": {
+    "right": 11
+   }
+  },
+  {
+   "block": "P4-ink2",
+   "scroll": "PHercParis4",
+   "segment": "20231012184424",
+   "mesh": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercParis4/segments/20231012184424/mesh/20231012184424-on-20260411134726-2.4um.tifxyz/",
+   "labels": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercParis4/segments/20231012184424/ink-labels/2.4um-volume-20260411134726/20260918/",
+   "label_step": 20.0,
+   "level": 2,
+   "cells": [
+    "1454:1742",
+    "5:3596"
+   ],
+   "read": [
+    "1383:1793",
+    "5:3599"
+   ],
+   "labelled_points": 255946,
+   "labelled_cm2": 0.9435,
+   "ink_share": 0.1649,
+   "with_sheet": 0.8054,
+   "compared_points": 206132,
+   "compared_cm2": 0.7599,
+   "auc_published": 0.9476,
+   "auc_traced": 0.9052,
+   "ap_published": 0.8677,
+   "ap_traced": 0.7362,
+   "auc_traced_holes_as_no_ink": 0.7591,
+   "sides": {
+    "right": 7
+   }
+  },
+  {
+   "block": "P4-ink2",
+   "scroll": "PHercParis4",
+   "segment": "20231031143852",
+   "mesh": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercParis4/segments/20231031143852/mesh/20231031143852-on-20260411134726-2.4um.tifxyz/",
+   "labels": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercParis4/segments/20231031143852/ink-labels/2.4um-volume-20260411134726/20260918/",
+   "label_step": 20.0,
+   "level": 2,
+   "cells": [
+    "613:927",
+    "287:2157"
+   ],
+   "read": [
+    "723:973",
+    "305:1842"
+   ],
+   "labelled_points": 51610,
+   "labelled_cm2": 0.1903,
+   "ink_share": 0.2072,
+   "with_sheet": 0.7411,
+   "compared_points": 38248,
+   "compared_cm2": 0.141,
+   "auc_published": 0.9771,
+   "auc_traced": 0.9517,
+   "ap_published": 0.9219,
+   "ap_traced": 0.8701,
+   "auc_traced_holes_as_no_ink": 0.8867,
+   "sides": {
+    "right": 3
+   }
+  },
+  {
+   "block": "P4-ink2",
+   "scroll": "PHercParis4",
+   "segment": "20231106155351",
+   "mesh": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercParis4/segments/20231106155351/mesh/20231106155351-on-20260411134726-2.4um.tifxyz/",
+   "labels": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercParis4/segments/20231106155351/ink-labels/2.4um-volume-20260411134726/20260918/",
+   "label_step": 20.0,
+   "level": 2,
+   "cells": [
+    "636:928",
+    "325:2463"
+   ],
+   "read": [
+    "648:980",
+    "265:2531"
+   ],
+   "labelled_points": 124420,
+   "labelled_cm2": 0.4587,
+   "ink_share": 0.3195,
+   "with_sheet": 0.8396,
+   "compared_points": 104466,
+   "compared_cm2": 0.3851,
+   "auc_published": 0.9819,
+   "auc_traced": 0.9562,
+   "ap_published": 0.9501,
+   "ap_traced": 0.9052,
+   "auc_traced_holes_as_no_ink": 0.7733,
+   "sides": {
+    "right": 5
+   }
+  },
+  {
+   "block": "P4-ink2",
+   "scroll": "PHercParis4",
+   "segment": "20231210121321",
+   "mesh": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercParis4/segments/20231210121321/mesh/20231210121321-on-20260411134726-2.4um.tifxyz/",
+   "labels": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercParis4/segments/20231210121321/ink-labels/2.4um-volume-20260411134726/20260918/",
+   "label_step": 20.0,
+   "level": 2,
+   "cells": [
+    "1473:1750",
+    "293:1728"
+   ],
+   "read": [
+    "1414:1810",
+    "274:1768"
+   ],
+   "labelled_points": 106546,
+   "labelled_cm2": 0.3928,
+   "ink_share": 0.3928,
+   "with_sheet": 0.6399,
+   "compared_points": 68177,
+   "compared_cm2": 0.2513,
+   "auc_published": 0.9742,
+   "auc_traced": 0.9426,
+   "ap_published": 0.9478,
+   "ap_traced": 0.9142,
+   "auc_traced_holes_as_no_ink": 0.6641,
+   "sides": {
+    "right": 4
+   }
+  },
+  {
+   "block": "0139-ink1",
+   "scroll": "PHerc0139",
+   "segment": "20250831000000-w040_2025083102",
+   "mesh": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0139/segments/20250831000000-w040_2025083102/mesh/20250831000000-on-20250728140407-9.362um.tifxyz/",
+   "labels": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0139/segments/20250831000000-w040_2025083102/ink-labels/9.362um-volume-20250728140407/20260918/",
+   "label_step": 20.0,
+   "level": 0,
+   "cells": [
+    "143:202",
+    "55:126"
+   ],
+   "read": [
+    "146:217",
+    "63:140"
+   ],
+   "labelled_points": 58391,
+   "labelled_cm2": 0.2047,
+   "ink_share": 0.5399,
+   "with_sheet": 0.9396,
+   "compared_points": 54863,
+   "compared_cm2": 0.1923,
+   "auc_published": 0.8706,
+   "auc_traced": 0.856,
+   "ap_published": 0.8947,
+   "ap_traced": 0.8944,
+   "auc_traced_holes_as_no_ink": 0.8446,
+   "sides": {
+    "right": 3
+   }
+  },
+  {
+   "block": "0139-ink1",
+   "scroll": "PHerc0139",
+   "segment": "20260317000000-w035_2026031718",
+   "mesh": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0139/segments/20260317000000-w035_2026031718/mesh/20260317000000-on-20250728140407-9.362um.tifxyz/",
+   "labels": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0139/segments/20260317000000-w035_2026031718/ink-labels/9.362um-volume-20250728140407/20260918/",
+   "label_step": 20.0,
+   "level": 0,
+   "cells": [
+    "125:184",
+    "38:120"
+   ],
+   "read": [
+    "110:154",
+    "23:135"
+   ],
+   "labelled_points": 10127,
+   "labelled_cm2": 0.0355,
+   "ink_share": 0.3616,
+   "with_sheet": 0.9905,
+   "compared_points": 10031,
+   "compared_cm2": 0.0352,
+   "auc_published": 0.9982,
+   "auc_traced": 0.9962,
+   "ap_published": 0.9969,
+   "ap_traced": 0.9931,
+   "auc_traced_holes_as_no_ink": 0.9949,
+   "sides": {
+    "right": 1
+   }
+  }
+ ]
+}

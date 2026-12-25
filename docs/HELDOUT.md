@@ -86,4 +86,12 @@ Reference covered, purity, mixed patches of judged patches, processor time:
 
 ## Running it again
 
-The per-block numbers above are all there is in this repository. The coordinates of the blocks and the programs of this check are not in it yet, so nobody outside can repeat it; the nine blocks of [`sheets/bench/`](../sheets/bench) and the pages of [`ink/eval/`](../ink/eval) can be repeated with one command each.
+[`sheets/bench/heldout/`](../sheets/bench/heldout) has the coordinates of the blocks, of the pairs and of the pages, every score as data, and one command for each block:
+
+```
+cd sheets/bench/heldout
+python repeat.py 1667-f640            # sheets
+python repeat.py --ink 1667-e640      # ink on the same letters
+```
+
+In a fresh clone, 1667-f640, 0139-d1024 and P4-d1024 gave the `sheets` scores above again to the last digit, and 1667-e640 gave the same AUC for ink. The two parts that are still closed are not in that folder.
