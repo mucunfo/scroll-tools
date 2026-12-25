@@ -89,7 +89,7 @@ def main():
             if change is not same:
                 here['mesh'] = f'{o.out}/{segment}.tifxyz'
                 if not os.path.isfile(here['mesh'] + '/meta.json'):
-                    mover.sheet(window['mesh'], here['mesh'], change, f'for {way}')
+                    mover.sheet(window['mesh'], here['mesh'], change, t.about, 'old', 'new')
             folder, name = accuracy.read_window(here, o)
             page, read, seen = labels.load_page(folder, name, 0)
             there = change(points[:, ::-1].astype(float))[:, ::-1].astype(np.float32)

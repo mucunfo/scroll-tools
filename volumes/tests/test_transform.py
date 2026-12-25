@@ -115,7 +115,14 @@ def test_a_sheet_goes_there_and_comes_back(tmp_path):
     assert meta['scale'] == [0.05, 0.05] and meta['moved']['to'].startswith('20270101')
     assert np.allclose(meta['bbox'][1], Q[good].max(0)[::-1])
     with pytest.raises(SystemExit, match='lies on volume 20250101000000'):
-        move.main([name, 'new-to-old', source, str(tmp_path / 'no')])
+        move.main([name, 'new-to-old', source + '/.', str(tmp_path / 'no')])
+    with pytest.raises(SystemExit, match='lies on volume 20270101000000'):  # moved twice
+        move.main([name, 'old-to-new', there, str(tmp_path / 'no')])
+    with pytest.raises(SystemExit, match='exists already'):
+        move.main([name, 'old-to-new', source, there])
+    os.symlink(there, tmp_path / 'link')
+    with pytest.raises(SystemExit):
+        move.main([name, 'new-to-old', str(tmp_path / 'link'), there])
 
 
 def test_points_in_a_text_file(tmp_path, capsys):
@@ -124,6 +131,12 @@ def test_points_in_a_text_file(tmp_path, capsys):
     np.savetxt(tmp_path / 'p.txt', p)
     move.main([str(tmp_path / 't.json'), 'new-to-old', str(tmp_path / 'p.txt'), str(tmp_path / 'q.txt')])
     assert np.allclose(np.loadtxt(tmp_path / 'q.txt'), Transform(TRUE).to_old(p), atol=0.001)
+    (tmp_path / 'r.txt').write_text('z,y,x\n\n1000, 3000, 4000\n2000\t3000 4000 # here\n')
+    assert move.read_points(tmp_path / 'r.txt').tolist() == [[1000, 3000, 4000], [2000, 3000, 4000]]
+    for bad in ('', '1 2\n', '1 2 3 4\n', '1 2 3\na b c\n'):
+        (tmp_path / 'r.txt').write_text(bad)
+        with pytest.raises(SystemExit):
+            move.read_points(tmp_path / 'r.txt')
 
 
 @pytest.mark.parametrize('path', sorted(glob.glob(f'{ROOT}/transforms/*.json')), ids=os.path.basename)

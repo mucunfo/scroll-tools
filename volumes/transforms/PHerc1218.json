@@ -121,6 +121,50 @@
     "worst": 0.975
    }
   },
+  "test_outer_fifth": {
+   "z": {
+    "median": 0.146,
+    "p95": 0.493,
+    "worst": 0.7
+   },
+   "y": {
+    "median": 0.179,
+    "p95": 0.535,
+    "worst": 0.868
+   },
+   "x": {
+    "median": 0.129,
+    "p95": 0.447,
+    "worst": 0.801
+   },
+   "distance": {
+    "median": 0.33,
+    "p95": 0.77,
+    "worst": 0.975
+   }
+  },
+  "fit": {
+   "z": {
+    "median": 0.128,
+    "p95": 0.511,
+    "worst": 1.02
+   },
+   "y": {
+    "median": 0.1,
+    "p95": 0.335,
+    "worst": 1.363
+   },
+   "x": {
+    "median": 0.106,
+    "p95": 0.338,
+    "worst": 0.943
+   },
+   "distance": {
+    "median": 0.253,
+    "p95": 0.641,
+    "worst": 1.649
+   }
+  },
   "test_matrix_only": {
    "z": {
     "median": 0.53,

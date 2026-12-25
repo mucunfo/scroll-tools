@@ -41,12 +41,12 @@ Scans of 7.9 to 9.6 um per voxel work directly. For a 2.4 um scan use `--level 2
 python ../volumes/move.py PHerc1447 old-to-new SHEET.tifxyz MOVED.tifxyz      # then: python ink.py read MOVED.tifxyz NEW_VOLUME.vcd3d.zarr ...
 ```
 
-Error at places that took no part in the fit, in voxels (8.64 or 9.362 um):
+Error in voxels (8.64 or 9.362 um): the median at places that took no part in the fit, and the worst of all the places measured, which is not a bound:
 
 | PHerc | 0125 | 0191 | 0211 | 0257 | 0268 | 0358 | 0813 | 1203 | 1218 | 1447 |
 |---|---|---|---|---|---|---|---|---|---|---|
 | median | 0.14 | 0.23 | 0.16 | 0.11 | 0.35 | 0.27 | 0.11 | 0.15 | 0.27 | 0.25 |
-| worst | 1.49 | 1.96 | 2.48 | 0.51 | 1.03 | 1.60 | 0.51 | 0.71 | 0.97 | 0.80 |
+| worst seen | 1.49 | 2.56 | 3.60 | 1.09 | 1.46 | 1.73 | 0.56 | 0.76 | 1.65 | 1.07 |
 
 The worst places, the limits and the z where the highest third of each scroll begins in the new volume are in [its README](../volumes/README.md).
 

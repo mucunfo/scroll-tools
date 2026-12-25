@@ -5,8 +5,8 @@
     python volumes/fit.py PHerc1447 FIT TEST
 
 The transform is fitted to the first set of places and its error is measured on the second, which are other places at other
-heights and take no part in the fit. A harder check goes with it: the same fit with every third band of 512 slices left
-out, measured in those bands. Writes
+heights and take no part in the fit. Another check goes with it: the same fit with every third band of 512 slices left
+out, measured on the first set, in those bands. Writes
 transforms/PHerc1447.json, which volumes/move.py reads, and the best plain matrix in the format of the transforms
 published in the open data bucket, transforms/PHerc1447/NEW-to-OLD-r1/.
 """
@@ -19,7 +19,7 @@ import numpy as np
 
 from transform import HERE, TERMS, Transform, above, terms, waves
 
-BAND, EVERY = 512, 3  # slices; the harder check leaves out one band in three
+BAND, EVERY = 512, 3  # slices; the second check leaves out one band in three
 GOOD = 0.9  # correlation below which a cube is not trusted, in the fit or in the test
 WIDTH = 64  # voxels over which one side of a seam passes into the other
 SHORT = 1500  # voxels: a piece between two seams is not shorter than this
@@ -151,9 +151,13 @@ def main():
     ring = [(third, axis[0] + r * np.sin(a), axis[1] + r * np.cos(a)) for r in np.linspace(0, shapes[1][1] / 2, 9) for a in turn]
     cut = t.to_new(np.array(ring))[:, 0]
 
+    away = np.hypot(*(old_test[:, 1:] - axis).T)
+    rim = away >= np.percentile(away, 80)  # the outer turns
     errors = dict(
         unit='voxels of level 0, new -> old',
         test=error(t.to_old(new_test), old_test),
+        test_outer_fifth=error(t.to_old(new_test[rim]), old_test[rim]),
+        fit=error(t.to_old(new), old),
         test_matrix_only=error(flat(new_test), old_test),
         bands_left_out=error(without.to_old(new[out]), old[out]),
     )

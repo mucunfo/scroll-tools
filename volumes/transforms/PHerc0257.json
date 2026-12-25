@@ -158,6 +158,50 @@
     "worst": 0.509
    }
   },
+  "test_outer_fifth": {
+   "z": {
+    "median": 0.074,
+    "p95": 0.236,
+    "worst": 0.405
+   },
+   "y": {
+    "median": 0.085,
+    "p95": 0.297,
+    "worst": 0.427
+   },
+   "x": {
+    "median": 0.094,
+    "p95": 0.295,
+    "worst": 0.457
+   },
+   "distance": {
+    "median": 0.189,
+    "p95": 0.414,
+    "worst": 0.504
+   }
+  },
+  "fit": {
+   "z": {
+    "median": 0.038,
+    "p95": 0.161,
+    "worst": 0.37
+   },
+   "y": {
+    "median": 0.059,
+    "p95": 0.204,
+    "worst": 0.495
+   },
+   "x": {
+    "median": 0.046,
+    "p95": 0.174,
+    "worst": 1.03
+   },
+   "distance": {
+    "median": 0.111,
+    "p95": 0.291,
+    "worst": 1.04
+   }
+  },
   "test_matrix_only": {
    "z": {
     "median": 0.224,

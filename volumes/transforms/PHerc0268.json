@@ -136,6 +136,50 @@
     "worst": 1.031
    }
   },
+  "test_outer_fifth": {
+   "z": {
+    "median": 0.147,
+    "p95": 0.476,
+    "worst": 0.812
+   },
+   "y": {
+    "median": 0.171,
+    "p95": 0.454,
+    "worst": 0.637
+   },
+   "x": {
+    "median": 0.183,
+    "p95": 0.621,
+    "worst": 0.778
+   },
+   "distance": {
+    "median": 0.409,
+    "p95": 0.745,
+    "worst": 0.963
+   }
+  },
+  "fit": {
+   "z": {
+    "median": 0.127,
+    "p95": 0.429,
+    "worst": 1.34
+   },
+   "y": {
+    "median": 0.143,
+    "p95": 0.474,
+    "worst": 1.001
+   },
+   "x": {
+    "median": 0.144,
+    "p95": 0.42,
+    "worst": 0.741
+   },
+   "distance": {
+    "median": 0.315,
+    "p95": 0.655,
+    "worst": 1.43
+   }
+  },
   "test_matrix_only": {
    "z": {
     "median": 0.507,
