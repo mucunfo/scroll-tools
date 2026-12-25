@@ -7,7 +7,7 @@ Each folder is one that ink.py wrote (NAME.tifxyz, NAME_ink.tif and report.json)
 of the scan: the ink probability, 1 to 255, in the voxels within --thick of the sheet and 0 everywhere else. Only the
 chunks that a sheet touches are written.
 
-In VC3D: File > Attach Volume..., this folder, then choose it as the overlay volume. The ink shows on the flat sheet and
+In VC3D: File > Attach Volume..., the result, then choose it as the overlay volume. The ink shows on the flat sheet and
 on every slice.
 """
 
@@ -21,7 +21,7 @@ import sys
 import numpy as np
 
 import sheet as sheets
-from vol import Store
+from vol import Volume
 
 CHUNK = 128
 
@@ -117,11 +117,17 @@ def read_folder(folder):
 
 def shapes_of(volume):
     """Shape of every level of the scan, from its own files."""
-    store, shapes = Store(volume), []
-    while (meta := store(f'{len(shapes)}/.zarray')) is not None:
-        shapes.append(tuple(json.loads(meta)['shape']))
+    shapes = []
+    while True:
+        try:
+            level = Volume(volume, len(shapes))
+        except FileNotFoundError:
+            break
+        shapes.append(level.shape)
+        if not level.prefix:  # one array without levels
+            break
     if not shapes:
-        raise FileNotFoundError(f'{volume}: no zarr v2 levels')
+        raise FileNotFoundError(f'{volume}: no zarr levels')
     return shapes
 
 
