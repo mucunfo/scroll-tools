@@ -54,6 +54,7 @@ Error in voxels (8.64 or 9.362 um): the median at places that took no part in th
 | median | 0.14 | 0.23 | 0.16 | 0.11 | 0.35 | 0.27 | 0.11 | 0.15 | 0.27 | 0.25 |
 | worst seen | 1.49 | 2.56 | 3.60 | 1.09 | 1.46 | 1.73 | 0.56 | 0.76 | 1.65 | 1.07 |
 
+Four labelled pages of PHerc1447 read in both volumes give a mean AUC of 0.814 in the first and 0.818 in the new one, a difference of +0.004 [-0.009, +0.015]: no gain that we can show. With the mesh left as it was, 0.584. [`volumes/ready/`](../volumes/ready) has published meshes already moved.
 The worst places, the limits and the z where the highest third of each scroll begins in the new volume are in [its README](../volumes/README.md).
 
 ## Does it read what is written?

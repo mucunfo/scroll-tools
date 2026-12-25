@@ -7,6 +7,11 @@ This folder has the change of coordinates for the ten scrolls, both ways, a comm
 
 *PHerc1447, published mesh w058 (CC BY-NC 4.0). Left: in the first volume. Middle: in the new volume, after `move.py`. Right: in the new volume with the coordinates left as they were.*
 
+## Already moved, ready to download
+
+**[`ready/`](ready)** has published meshes and scroll axes of these scrolls, already in the coordinates of the new volumes: 30 meshes (1 of PHerc0211, 22 of PHerc1203, 7 of PHerc1447) and the axes of five scrolls (PHerc0125, 0211, 0358, 0813, 1203), 3 MB in all. The other scrolls have no published mesh.
+Published meshes that do not follow a predicted surface in the first volume, 11 of them with its number in their name, were left out; the list is there too. `python volumes/ready.py` makes the folder again.
+
 ## Move a sheet
 
 ```bash
@@ -15,7 +20,7 @@ python volumes/move.py PHerc1447 old-to-new SHEET.tifxyz OUT.tifxyz
 python volumes/move.py PHerc1447 new-to-old SHEET.tifxyz OUT.tifxyz
 ```
 
-`SHEET.tifxyz` is a folder or a web address, in voxels of level 0 as the published segments are. The grid of the sheet does not change, so masks and labels drawn on it stay in place: the files next to `x.tif` in a local folder are copied along, from a web address only `mask.tif`. The command stops if the sheet says that it lies on the other volume, for instance because it was moved before. A text file with `z y x` on each line works too, for an axis or a list of points.
+`SHEET.tifxyz` is a folder or a web address, in voxels of level 0 as the published segments are. The grid of the sheet does not change, so masks and labels drawn on it stay in place: the files next to `x.tif` in a local folder are copied along, from a web address only `mask.tif`. The command stops if the sheet says that it lies on the other volume, for instance because it was moved before. A scroll axis works the same way (an `umbilicus.json` with `control_points`, as published), and so does a text file with `z y x` on each line.
 It takes a second or two and does not read the scan (`vc-delta3d` is only needed to open the new volumes, not to move a sheet).
 
 From Python: `Transform.load('PHerc1447').to_new(points)` and `.to_old(points)` in [`transform.py`](transform.py), points as `z, y, x`.
@@ -77,6 +82,21 @@ The cut is not quite flat in the new volume, hence two numbers, the lowest and t
 The other scrolls have no wave, and a seam or a wave is only written down where it takes away at least a fifth of the squared error in z. All of this describes the difference between the two volumes; it does not say which of them is closer to the papyrus.
 
 `transforms/PHerc1447/20261223155235-to-20250521151220-r1/` has the layout of the `transforms/` folders of the bucket: points `x, y, z`, from the new volume to the first one, one 3 x 4 matrix, and every measured pair as a landmark. It has the same keys as the published files; we have not opened it in VC3D. It has the error of the column "matrix alone".
+
+## Does ink read better in the new volume?
+
+No difference that we can show. The model of [`ink/`](../ink) read four labelled pages of PHerc1447 (published meshes w058 and w060, published labels) in both volumes, with the same settings; AUC against the labels, 0.5 is chance:
+
+| Page | First volume | New volume | New less first [95 %] | New, matrix alone | New, mesh not moved |
+|---|---|---|---|---|---|
+| w058-0 | 0.875 | 0.871 | -0.004 [-0.028, +0.014] | 0.872 | 0.471 |
+| w058-1 | 0.777 | 0.794 | +0.017 [-0.014, +0.049] | 0.794 | 0.663 |
+| w060-0 | 0.766 | 0.755 | -0.011 [-0.030, +0.005] | 0.751 | 0.612 |
+| w060-1 | 0.837 | 0.851 | +0.014 [-0.007, +0.036] | 0.850 | 0.591 |
+| mean of the pages | 0.814 | 0.818 | +0.004 [-0.009, +0.015] | 0.817 | 0.584 |
+
+The interval is from drawing squares of 256 pixels of the page again, the same ones for both volumes. It holds for these four pages, not for other scrolls or other models. The model is older than the new reconstructions, and we did not train it again.
+Moving the mesh is what matters: left where it was, it loses 0.23 [0.19, 0.27]. For ink the matrix alone does as well here as the full function; the difference between them is a fraction of a voxel.
 
 ## Reading the new format
 
