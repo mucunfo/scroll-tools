@@ -308,13 +308,81 @@ def test_flooded_papyrus_is_not_scored_as_writing():
     assert spoiled['score'] < 1.3 * plain['score']
 
 
+def test_controls_look_at_letters_not_at_flooded_papyrus():
+    """More ink on the right, where the network floods; the letters are on the left."""
+    page, mask = np.zeros((1600, 4000), np.float32), np.ones((1600, 4000), bool)
+    for row in range(200, 1500, 500):
+        for col in range(100, 1300, 260):
+            page[row : row + 250, col : col + 45] = 0.9
+    page[:, 2400:] = 0.9
+    page[::7, 2400:] = 0
+    row0, row1, col0, col1 = controls.most_written_window(page, mask, 10, 1400)
+    assert (row1 - row0, col1 - col0) == (1400, 1400)
+    assert col0 <= 100 and col1 >= 1185  # all five columns of letters, whole
+    assert row0 <= 200 and row1 >= 1450
+    page[:, :2400] = 0  # no letters at all: the most ink, as before
+    assert controls.most_written_window(page, mask, 10, 1400)[2] >= 2400 - 32
+
+
+@pytest.mark.parametrize('spacing', [11, 13, 16, 20, 30, 40])
+def test_winding_spacing_is_one_winding_not_two(spacing):
+    """Tight scrolls have 110 to 150 um from winding to winding: 12 to 16 voxels."""
+    random = np.random.default_rng(0)
+    layer = np.arange(111)[None] - random.uniform(0, spacing, (400, 1))
+    from_sheet = (layer + spacing / 2) % spacing - spacing / 2
+    density = 40 + 120 * np.exp(-((from_sheet / 3) ** 2)) + random.normal(0, 25, layer.shape)
+    assert abs(controls.winding_spacing(density.astype(np.float32), 9.4) - spacing) <= 1
+
+
+def test_a_control_that_shows_the_ink_of_a_neighbour_does_not_vote():
+    shape = 1200, 1200
+    mask = np.ones(shape, bool)
+
+    def text(seed, strength=0.9):
+        random, page = np.random.default_rng(seed), np.full(shape, 0.05, np.float32)
+        for row in range(100, 1000, 400):
+            for col in random.choice(np.arange(60, 1100, 20), 9, False):
+                page[row : row + 250, col : col + 40] = strength
+        return page
+
+    names = 'this sheet', 'wrong side', 'shuffled papyrus', '70 um above', '70 um below', 'next winding in', 'next winding out'
+    empty = [text(9, 0.2)] * 3
+    maps = [text(1), *empty[:2], text(2), empty[2], text(2), text(3)]
+    maps[0][:, 600:] = 0.05  # fewer letters than its neighbour
+    lines = controls.table([(n, m, mask) for n, m in zip(names, maps)], 10)
+    above, below = lines[3], lines[4]
+    assert above['score'] > lines[0]['score']  # it would have failed the page
+    assert above['mixed'] and above['repeats_next'] > 0.9 and not below['mixed']
+    assert controls.verdict(lines)['above_controls']
+
+
+def rings(path, size=330, centre=165, gap=20):
+    _, y, x = np.mgrid[:140, :size, :size]
+    phase = (np.hypot(y - centre, x - centre) - 80 + gap / 2) % gap - gap / 2
+    write_volume(path, np.clip(40 + 160 * np.exp(-((phase / 3.0) ** 2)), 0, 255).astype(np.uint8))
+    return Volume(path)
+
+
+def test_next_winding_is_the_same_when_only_the_sheet_around_the_window_is_looked_at(tmp_path):
+    volume = rings(tmp_path / 'v')
+    sheet = rolled(80.0, step=1.0, centre=165.0, shape=(130, 400), z0=22.0)
+    roi = 40, 70, 260, 300
+    looked = []
+    sample = volume.sample
+    volume.sample = lambda points, *a: (looked.append(points.shape[0]), sample(points, *a))[1]
+    whole = [controls.next_winding(sheet, volume, 9.4, side)[0] for side in (1, -1)]
+    points, looked[:] = sum(looked), []
+    *near, spacing = controls.neighbours(sheet, volume, 9.4, roi)
+    assert abs(spacing - 20) <= 2 and sum(looked) < points / 3
+    for a, b in zip(whole, near):
+        assert np.abs(a - b)[roi[0] : roi[1] + 1, roi[2] : roi[3] + 1].max() < 1e-4
+
+
 @pytest.mark.parametrize('gap', [20, 40])
 def test_next_winding_is_one_spacing_away(tmp_path, gap):
     """Windings 190 and 380 um apart; the wide case has to look deeper than the first sampling."""
-    _, y, x = np.mgrid[:140, :330, :330]
-    phase = (np.hypot(y - 165, x - 165) - 80 + gap / 2) % gap - gap / 2
-    write_volume(tmp_path / 'v', np.clip(40 + 160 * np.exp(-((phase / 3.0) ** 2)), 0, 255).astype(np.uint8))
-    sheet, volume = rolled(80.0, centre=165.0, shape=(16, 20)), Volume(tmp_path / 'v')
+    volume = rings(tmp_path / 'v', gap=gap)
+    sheet = rolled(80.0, centre=165.0, shape=(16, 20))
     for side in (1, -1):
         offset, spacing = controls.next_winding(sheet, volume, 9.4, side)
         assert abs(spacing - gap) <= 2 and abs(np.median(offset[3:-3, 3:-3]) - side * gap) <= 3
@@ -396,6 +464,55 @@ def test_undecided_side_gives_both_pictures(tmp_path, run):
     printed = run('read', tmp_path / 'b.tifxyz', tmp_path / 'o', '--face', 'both')
     assert 'not decided' in printed and (tmp_path / 'o/b_other_side.png').is_file()
     assert Volume(tmp_path / 'o/layers.zarr').shape[0] == 33
+
+
+def test_a_sheet_read_again_keeps_the_side_of_the_batch(tmp_path, run, monkeypatch):
+    """Alone, a sheet has fewer cues than in its batch and may come out the other way round."""
+    sheets.save(tmp_path / 's/a.tifxyz', rolled(), 'a')
+    monkeypatch.setattr(face, 'decide', lambda group, *a, **k: [face.Side(False, True, dict(group=0, clear=['seat']))])
+    run('batch', tmp_path / 's', tmp_path / 'o')
+    monkeypatch.setattr(face, 'decide', lambda group, *a, **k: [face.Side(True, False, dict(group=0, clear=[]))])
+    for where in ('o', 'o/a', 'o/a/report.json'):
+        run('read', tmp_path / 's/a.tifxyz', tmp_path / 'again', '--face-from', str(tmp_path / where))
+        assert report(tmp_path / 'again')['face'] == 'back' and report(tmp_path / 'again')['face_decided']
+    run('read', tmp_path / 'o/a/a.tifxyz', tmp_path / 'saved')  # turned over when it was saved, and it says so
+    assert report(tmp_path / 'saved')['face'] == 'front' and report(tmp_path / 'saved')['face_decided']
+    sheets.save(tmp_path / 's/b.tifxyz', rolled(), 'b')
+    with pytest.raises(SystemExit, match='face-from'):
+        run('read', tmp_path / 's/b.tifxyz', tmp_path / 'p', '--face-from', str(tmp_path / 'o'))
+
+
+def test_controls_look_where_they_are_told(tmp_path, run):
+    sheets.save(tmp_path / 'b.tifxyz', rolled(), 'b')
+    window = '40', '130', '10', '100'
+    run('read', tmp_path / 'b.tifxyz', tmp_path / 'o', '--face', 'front', '--window', *window)
+    assert report(tmp_path / 'o')['controls']['window'] == [40, 130, 10, 100]
+    seen = []
+    inner = controls.run
+    try:
+        controls.run = lambda *a, **k: (seen.append(k['window']), inner(*a, **k))[1]
+        run('read', tmp_path / 'b.tifxyz', tmp_path / 't', '--face', 'front', '--turn', '--window', *window)
+    finally:
+        controls.run = inner
+    height, width = report(tmp_path / 't')['page_px']
+    assert seen == [(height - 130, height - 40, width - 100, width - 10)]
+    assert report(tmp_path / 't')['controls']['window'] == [40, 130, 10, 100]
+    with pytest.raises(SystemExit, match='--window'):
+        run('read', tmp_path / 'b.tifxyz', tmp_path / 'w', '--face', 'front', '--window', '900', '999', '0', '99')
+    assert not (tmp_path / 'w').exists()  # refused before anything was read
+    run('read', tmp_path / 'b.tifxyz', tmp_path / 'u', '--face', 'both', '--controls')
+    assert report(tmp_path / 'u')['controls']['side'] in ('page', 'other side')
+
+
+def test_the_other_side_of_a_page_lies_where_the_turned_sheet_is_read(tmp_path):
+    write_volume(tmp_path / 'v', papyrus())
+    volume, sheet = Volume(tmp_path / 'v'), rolled()
+    sheet.valid[5:9, 3:6] = False
+    front, mask = sheets.render(sheet, volume, 8)
+    back, back_mask = sheets.render(sheet.turned_over(), volume, 8)
+    assert (ink.mirrored(mask, sheet.step) == back_mask).mean() > 0.99
+    both = ink.mirrored(mask, sheet.step) & back_mask
+    assert np.abs(ink.mirrored(front[8], sheet.step)[both].astype(int) - back[8][both]).max() <= 1
 
 
 def test_sheet_outside_the_scan_is_refused(tmp_path, run):

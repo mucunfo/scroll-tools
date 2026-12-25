@@ -131,6 +131,23 @@ def flooded(p, inside):
     return ni.maximum_filter(full & inside, int(2 / PIXEL)) & inside
 
 
+def background_and_threshold(values):
+    """Level of papyrus without ink on this page, and the level above which a pixel counts as ink."""
+    background = np.median(values)
+    return background, background + max(0.12, 0.5 * (np.percentile(values, 99.5) - background))
+
+
+def letter_boxes(ink, mask, um):
+    """Pieces of letter size outside flooded papyrus, as `writing` counts them -> [n, 4] row0, row1, col0, col1 in pixels"""
+    p, inside = shrink(ink, um, mask)
+    inside &= ~flooded(p, inside)
+    if inside.sum() < 1500:
+        return np.zeros((0, 4))
+    _, threshold = background_and_threshold(p[inside])
+    boxes = [(r.start, r.stop, c.start, c.stop) for (r, c), _ in letters((p > threshold) & inside)]
+    return np.reshape(boxes, (-1, 4)) * (PIXEL * 1000 / um)
+
+
 def writing(ink, mask, um, papyrus=None, other_face=None):
     """-> dict with the score and what it is made of.
 
@@ -145,14 +162,13 @@ def writing(ink, mask, um, papyrus=None, other_face=None):
     if inside.sum() < 1500:
         return {**result, 'score': 0.0}
     values = p[inside]
-    background = np.median(values)
+    background, threshold = background_and_threshold(values)
     contrast = float(np.percentile(values, 98) - background)
     result['contrast'] = round(contrast, 4)
     if other_face is not None:
         q = shrink(other_face, um, mask)[0][inside]
         result['contrast_other_face'] = round(float(np.percentile(q, 98) - np.median(q)), 4)
 
-    threshold = background + max(0.12, 0.5 * (np.percentile(values, 99.5) - background))
     ink_mask = (p > threshold) & inside
     count = sum(n for _, n in letters(ink_mask))
     result['letters_cm2'] = round(count / result['area_cm2'], 3)

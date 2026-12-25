@@ -45,6 +45,29 @@ def voxel_um(path, level):
     return float(found.group(1)) * 2**level if found else None
 
 
+def turned_window(window, shape):
+    """(row0, row1, col0, col1) of the same place on the page turned by 180 degrees"""
+    row0, row1, col0, col1 = window
+    return shape[0] - row1, shape[0] - row0, shape[1] - col1, shape[1] - col0
+
+
+def mirrored(values, step):
+    """A map of a page as the map of `Sheet.turned_over`: the same papyrus seen from behind.
+
+    The last cell of a page is half empty (a grid of n points has n - 1 cells), and stays on the right.
+    """
+    used = min(values.shape[1], int(round(values.shape[1] - step)))
+    out = np.zeros_like(values)
+    out[:, :used] = values[:, :used][:, ::-1]
+    return out
+
+
+def mirrored_window(window, shape, step):
+    row0, row1, col0, col1 = window
+    used = int(round(shape[1] - step))
+    return row0, row1, max(used - col1, 0), max(used - col0, 0)
+
+
 def write_json(path, data):
     with open(path + '.part', 'w') as f:
         json.dump(data, f, indent=1)
@@ -140,6 +163,7 @@ class Reader:
         if not side.front:
             sheet = sheet.turned_over()
         sheet = self.lay_out(sheet, info)
+        window = self.control_window(sheets.page_size(sheet))  # a wrong --window stops here, not after an hour of reading
         os.makedirs(out, exist_ok=True)
 
         key = self.run_key(path, side)
@@ -166,7 +190,7 @@ class Reader:
         page_px = self.write_results(sheet, page, side, out, name, report)
         cpu = time.process_time() - cpu + page.cpu_before
         if o.controls:
-            report['controls'] = self.controls(sheet, page, out, name)
+            report['controls'] = self.controls(sheet, page, out, name, side, window)
         report.update(
             page_px=page_px,
             cpu_s=round(cpu, 1),
@@ -212,20 +236,47 @@ class Reader:
             page.finish_block((row, col), total, time.process_time() - start, render_cpu)
         return page
 
-    def controls(self, sheet, page, out, name):
+    def controls(self, sheet, page, out, name, side, window):
+        """Where the side is not decided and no window was given, the controls are for the side that looks more like writing."""
         o, um = self.options, self.um
+        ink, mask, other = page.ink, page.mask, False
+        if not side.decided and not window:
+            back = mirrored(page.ink_back, sheet.step)
+            other = score.writing(back, mirrored(mask, sheet.step), um)['score'] > score.writing(ink, mask, um)['score']
+        if other:
+            sheet, ink, mask = sheet.turned_over(), back, mirrored(mask, sheet.step)
         try:
-            maps, _, spacing = controls.run(
-                sheet, self.volume, self.nets, page.ink, page.mask, um, o.overlap, o.depth, o.views
+            maps, window, spacing = controls.run(
+                sheet, self.volume, self.nets, ink, mask, um, o.overlap, o.depth, o.views, window=window
             )
         except (ValueError, IndexError) as e:
             print(f'controls failed ({e}); the page itself is kept', file=sys.stderr)
             return None
-        low, high = figure.ink_window(page.ink, page.mask)
-        tiles = [(title, figure.grey(ink, mask, low, high)) for title, ink, mask in maps]
+        low, high = figure.ink_window(ink, mask)
+        found = controls.table(maps, um)
+        mixed = {line['map'] for line in found if line.get('mixed')}
+        tiles = [
+            (title + (', not empty' if title in mixed else ''), figure.grey(ink, mask, low, high))
+            for title, ink, mask in maps
+        ]
         caption = f'{name}, controls: same model, same display window, where the letters of this page cannot be'
         figure.panel(tiles, um, 4, 460, caption).save(f'{out}/{name}_controls.png')
-        return dict(winding_um=round(spacing), maps=controls.table(maps, um))
+        window = mirrored_window(window, mask.shape, sheet.step) if other else window
+        window = turned_window(window, mask.shape) if o.turn else window
+        about = dict(side='other side' if other else 'page', window=[int(v) for v in window], winding_um=round(spacing))
+        return dict(about, maps=found, **controls.verdict(found))
+
+    def control_window(self, shape):
+        """--window in pixels of the page as it was laid out, or None. With --turn the reader sees the page turned."""
+        if not self.options.window:
+            return None
+        height, width = shape
+        window = self.options.window
+        row0, row1, col0, col1 = turned_window(window, shape) if self.options.turn else window
+        row0, row1, col0, col1 = max(row0, 0), min(row1, height), max(col0, 0), min(col1, width)
+        if row1 - row0 < 64 or col1 - col0 < 64:
+            raise SystemExit(f'--window: less than 64 pixels of it are on the page, which is {height} x {width}')
+        return row0, row1, col0, col1
 
     def write_results(self, sheet, page, side, out, name, report):
         import tifffile
@@ -539,6 +590,13 @@ def parse(arguments=None):
         help='keep the flattened layers (default: read yes, batch no)',
     )
     add('--controls', action='store_true', help='read: also run the model where the letters of this page cannot be')
+    add(
+        '--window',
+        nargs=4,
+        type=int,
+        metavar=('Y0', 'Y1', 'X0', 'X1'),
+        help='controls: look here, in pixels of NAME_ink.tif (default: where most pieces of letter size are)',
+    )
     add('--rows', action='store_true', help='also measure the rows: baselines, height of the letters, distance')
     add('--min-cm2', type=float, default=0.3, help='batch: skip sheets under this area')
     add('--hours', type=float, help='batch: stop after this long')
@@ -550,6 +608,7 @@ def parse(arguments=None):
     add('--cache-mb', type=int, default=800, help='memory for chunks of the scan')
 
     o = p.parse_args(arguments)
+    o.controls = o.controls or bool(o.window)
     if o.layers is None:
         o.layers = o.command == 'read'
     o.um = o.um or voxel_um(o.volume, o.level)
