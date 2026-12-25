@@ -26,6 +26,12 @@ class Store:
 
     def __init__(self, path, cache=None):
         self.path = path.rstrip('/'); self.http = path.startswith('http'); self.cache = cache; self.pool = None
+        if cache:                                                        # two volumes in one folder would be taken for each other
+            os.makedirs(cache, exist_ok=True); f = os.path.join(cache, 'source.txt')
+            if not os.path.isfile(f):
+                with open(f, 'w') as o: o.write(self.path)
+            with open(f) as o: old = o.read()
+            if old != self.path: raise SystemExit(f'{cache} holds chunks of {old}; use another folder for {self.path}')
         if self.http:
             try:
                 import urllib3
@@ -59,6 +65,7 @@ class Store:
             try: code, b = self._get(f'{self.path}/{urllib.parse.quote(key)}', headers)
             except Exception as e: code, err = 0, e          # network trouble: wait and try again
             if part and code == 200: b = zarr3().cut(b, *part)
+            if part and code != 404 and code < 300 and part[1] is not None and len(b) != part[1]: code, err = 0, f'{len(b)} bytes came, {part[1]} asked'      # never kept
             if code in (200, 206, 404):
                 b = b if code != 404 else b''
                 if f:

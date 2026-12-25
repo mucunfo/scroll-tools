@@ -21,7 +21,11 @@ READERS = {
 
 
 def bits(prediction):
-    return lambda lo, hi: np.unpackbits(prediction.block(lo, (2, 2, 2)), axis=2, bitorder='little')
+    def read(lo, hi):
+        block = prediction.block(lo, (2, 2, 2))
+        return np.zeros((128, 128, 128), np.uint8) if block is None else np.unpackbits(block, axis=2, bitorder='little')
+
+    return read
 
 
 def main():

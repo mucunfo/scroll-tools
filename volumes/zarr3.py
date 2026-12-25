@@ -5,6 +5,7 @@ with vc-delta3d, and a table of where they are. Only the table and the chunks th
 """
 
 import collections
+import concurrent.futures as cf
 import json
 import os
 import threading
@@ -23,8 +24,33 @@ def _delta3d():
     try:
         import vc_delta3d.numcodecs
     except ImportError as e:
-        raise SystemExit(NEED) from e
+        raise SystemExit(f'{NEED}\n({e})') from e
     return vc_delta3d.numcodecs.Delta3D().decode
+
+
+def _crc_table():
+    out = []
+    for n in range(256):
+        for _ in range(8):
+            n = (n >> 1) ^ (0x82F63B78 if n & 1 else 0)
+        out.append(n)
+    return out
+
+
+CRC = _crc_table()
+
+
+def crc32c(data):
+    c = 0xFFFFFFFF
+    for b in bytes(data):
+        c = CRC[(c ^ b) & 255] ^ (c >> 8)
+    return c ^ 0xFFFFFFFF
+
+
+def _checked(data):
+    if crc32c(data[:-4]) != int.from_bytes(data[-4:], 'little'):
+        raise OSError('the checksum does not match: the file is damaged or cut short')
+    return data[:-4]
 
 
 def _numcodec(name, config):
@@ -47,7 +73,7 @@ class Codecs:
                 if config.get('endian', 'little') == 'big':
                     self.dtype = self.dtype.newbyteorder('>')
             elif name == 'crc32c':
-                self.steps.append(lambda data: data[:-4])
+                self.steps.append(_checked)
             elif name == 'vc-delta3d':
                 self.steps.append(_delta3d())
             elif name in ('blosc', 'zstd', 'gzip'):
@@ -110,19 +136,30 @@ class Array:
             if shard in self.tables:
                 self.tables.move_to_end(shard)
                 return self.tables[shard]
-            turn = self.busy.setdefault(shard, threading.Lock())
-        with turn:  # one request, however many chunks of the shard are wanted at once
-            with self.lock:
-                if shard in self.tables:
-                    return self.tables[shard]
+            answer = self.busy.get(shard)
+            mine = answer is None
+            if mine:
+                answer = self.busy[shard] = cf.Future()
+        if not mine:  # one request, however many chunks of the shard are wanted at once; its failure is shared too
+            return answer.result()
+        try:
             data = self._part(self.name(shard), None if self.at_end else 0, self.table_size)
-            table = None if data is None else self.table(data)
+            try:
+                table = None if data is None else self.table(data)
+            except OSError as e:
+                raise OSError(f'{self.name(shard)}: {e}') from e
+        except BaseException as e:
             with self.lock:
-                self.tables[shard] = table
-                self.busy.pop(shard, None)
-                while len(self.tables) > self.keep:
-                    self.tables.popitem(last=False)
-            return table
+                del self.busy[shard]
+            answer.set_exception(e)
+            raise
+        with self.lock:
+            self.tables[shard] = table
+            del self.busy[shard]
+            while len(self.tables) > self.keep:
+                self.tables.popitem(last=False)
+        answer.set_result(table)
+        return table
 
     def chunk(self, index):
         """One chunk as an array of the shape `chunks`, or None when it is empty (all fill value)."""

@@ -49,7 +49,9 @@ class Zarr:
             m = _get(f'{path}/zarr.json')
             if m is not None and json.loads(m).get('node_type') == 'array': break
         else: raise FileNotFoundError(f'no zarr array at {path}')
-        self.v3 = v = zarr3().Array(m, lambda name, *part: _get(f'{path}/{name}', part=part)); self.path, self.shape, self.chunks, self.dtype, self.threads = path, v.shape, v.chunks, v.dtype, threads
+        self.v3 = v = zarr3().Array(m, lambda name, *part: _get(f'{path}/{name}', part=part))
+        if v.fill: raise ValueError('volumes with a fill value other than 0 are not supported')
+        self.path, self.shape, self.chunks, self.dtype, self.threads = path, v.shape, v.chunks, v.dtype, threads
 
     def _chunk(self, i):
         if self.v3: return self.v3.chunk(i)
@@ -61,7 +63,7 @@ class Zarr:
         def one(i):
             c = self._chunk(i); s, d = [], []
             if c is None: return
-            for k, a, e, w in zip(i, lo, hi, self.chunks): p, q = max(a, k * w), min(e, (k + 1) * w); s.append(slice(p - k * w, q - k * w)); d.append(slice(p - a, q - a))
+            for k, a, e, w, n in zip(i, lo, hi, self.chunks, self.shape): p, q = max(a, k * w), min(e, (k + 1) * w, n); s.append(slice(p - k * w, q - k * w)); d.append(slice(p - a, q - a))
             out[tuple(d)] = c[tuple(s)]
         with cf.ThreadPoolExecutor(self.threads) as ex: list(ex.map(one, [(i, j, k) for i in rng[0] for j in rng[1] for k in rng[2]]))
         return out

@@ -154,6 +154,8 @@ class Volume:
         else:
             raise FileNotFoundError(f'{self.path}: no zarr array at level {self.level}')
         self.v3 = zarr3().Array(meta, lambda name, *part: self.store(self.prefix + name, part=part))
+        if self.v3.fill:
+            raise ValueError('volumes with a fill value other than 0 are not supported')
         self.shape, self.chunks, self.dtype = self.v3.shape, self.v3.chunks, self.v3.dtype
 
     def _chunk(self, index):

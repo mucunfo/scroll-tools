@@ -26,18 +26,6 @@ def load(path):
     return module
 
 
-def crc32c(data):
-    table = []
-    for n in range(256):
-        for _ in range(8):
-            n = (n >> 1) ^ (0x82F63B78 if n & 1 else 0)
-        table.append(n)
-    c = 0xFFFFFFFF
-    for b in data:
-        c = table[(c ^ b) & 255] ^ (c >> 8)
-    return (c ^ 0xFFFFFFFF).to_bytes(4, 'little')
-
-
 def scan():
     rng = np.random.default_rng(0)
     a = np.clip(rng.normal(110, 30, SHAPE), 1, 255).astype(np.uint8)
@@ -91,7 +79,7 @@ def write_v3(path, a):
                 data += code
         os.makedirs(f'{path}/0/c/{i[0]}/{i[1]}', exist_ok=True)
         with open(f'{path}/0/c/{i[0]}/{i[1]}/{i[2]}', 'wb') as f:
-            f.write(data + table.tobytes() + crc32c(table.tobytes()))
+            f.write(data + table.tobytes() + zarr3.crc32c(table.tobytes()).to_bytes(4, 'little'))
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -187,3 +175,70 @@ def test_other_codecs():
     assert np.array_equal(decode(gzip.compress(a.tobytes())), a)
     with pytest.raises(ValueError, match='not supported'):
         zarr3.Codecs([{'name': 'pcodec'}], a.shape, 'uint16')
+
+
+def test_a_damaged_table_is_an_error(places, tmp_path):
+    import shutil
+
+    assert zarr3.crc32c(b'123456789') == 0xE3069283
+    shutil.copytree(f'{places[0]}/a.vcd3d.zarr', tmp_path / 'b.zarr')
+    shard = tmp_path / 'b.zarr/0/c/0/0/0'
+    shard.write_bytes(shard.read_bytes()[:-16])
+    for path, name, read in (('ink/vol.py', 'Volume', 'box'), ('sheets/snap/vcio.py', 'Level', 'read'), ('restack/restacklib/io.py', 'Zarr', 'read')):
+        with pytest.raises(OSError, match='damaged'):
+            getattr(getattr(load(path), name)(str(tmp_path / 'b.zarr')), read)((64, 64, 64), (96, 96, 96))
+
+
+def test_the_failure_of_a_table_is_shared_and_not_kept(places):
+    with open(f'{places[0]}/a.vcd3d.zarr/0/zarr.json') as f:
+        meta = json.load(f)
+    gate, asked = threading.Event(), []
+
+    def fetch(name, *part):
+        asked.append(name)
+        gate.wait(5)
+        raise OSError('HTTP 503')
+
+    array, errors = zarr3.Array(meta, fetch), []
+
+    def want():
+        try:
+            array.chunk((1, 2, 1))
+        except OSError as e:
+            errors.append(str(e))
+
+    threads = [threading.Thread(target=want) for _ in range(8)]
+    for t in threads:
+        t.start()
+    while len(array.busy) == 0:
+        pass
+    import time
+
+    time.sleep(0.3)
+    gate.set()
+    for t in threads:
+        t.join()
+    assert len(errors) == 8 and len(asked) == 1 and not array.busy
+    want()
+    assert len(asked) == 2
+
+
+def test_the_cache_of_sheets_keeps_no_short_answer_and_no_other_volume(places, tmp_path, monkeypatch):
+    sheets = load('sheets/volume.py')
+    monkeypatch.setattr(sheets.time, 'sleep', lambda s: None)
+    path, cache = f'{places[1]}/a.vcd3d.zarr', str(tmp_path / 'cache')
+    store = sheets.Store(path, cache)
+    good, cut = store._get, []
+
+    def short(url, headers):
+        code, body = good(url, headers)
+        if headers.get('Range') and len(cut) < 2:
+            cut.append(1)
+            return code, b'' if len(cut) == 1 else body[:-7]
+        return code, body
+
+    store._get = short
+    assert np.array_equal(sheets.Chunks(store)((1, 2, 1)), scan()[32:64, 64:96, 32:64])
+    assert len(cut) == 2
+    with pytest.raises(SystemExit, match='another folder'):
+        sheets.Store(f'{places[1]}/a.zarr', cache)

@@ -77,7 +77,7 @@ class Volume:
     """CT values at scattered points, by the chunk, the last ones kept"""
 
     def __init__(self, path, level, keep=250):
-        self.f = 2 ** level; self.s = Chunks(Store(path), BASE + level); self.C = self.s.chunk; self.keep = keep; self.old = OrderedDict()
+        self.f = 2 ** level; self.s = Chunks(Store(path), BASE + level); self.C = self.s.chunk; self.keep = max(keep, keep * 128 ** 3 // int(np.prod(self.C))); self.old = OrderedDict()
 
     def chunk(self, i):
         if i in self.old: return self.old[i]
