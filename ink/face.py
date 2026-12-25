@@ -32,7 +32,7 @@ CLEAR_BEND = 0.2  # signed over absolute bend, when the group turns through half
 CLEAR_SEAT = 4.0  # standard errors
 CLEAR_AXIS = 0.5  # share of the area that looks inwards minus share that looks outwards
 CORE = 800.0  # voxels: this close to the axis, crushed sheets can face the wrong way, so the bend has to agree with the axis
-MANY = 5  # sheets from which the density alone decides
+MANY = 5  # sheets from which the density alone decides; with fewer it only gives the better guess
 
 
 # ---------------------------------------------------------------- scroll axis
@@ -252,11 +252,11 @@ def group_cues(sheets, drawn, sign, um, volume, axis, seat_sheets):
             if abs(value['seat']) >= CLEAR_SEAT and (np.sign(means) == np.sign(value['seat'])).mean() >= 0.8:
                 clear['seat'] = np.sign(value['seat'])
         elif found:
-            # On a few sheets the density can mislead (in 3 of 19 published meshes it points to the back),
-            # so here the bend has to agree.
+            # On a few sheets the density can mislead: a sheet that lies on the back of its papyrus, or in a crushed
+            # stretch, says the opposite with full confidence, and a local fold agrees with it as often as not. Of 59
+            # sheets decided this way on their own, 6 came out wrong. So here it can only confirm or contradict.
             value['seat'] = z_score(np.concatenate(found))
-            agrees = bent and value['seat'] * value['bend'] > 0
-            if abs(value['seat']) >= CLEAR_SEAT and (agrees or clear):  # against another clear cue: a contradiction
+            if abs(value['seat']) >= CLEAR_SEAT and clear:
                 clear['seat'] = np.sign(value['seat'])
     return value, clear
 
@@ -275,9 +275,11 @@ def decide(sheets, um, volume=None, axis=None, seat_sheets=24):
             [sheets[i] for i in members], [drawn[i] for i in members], sign[members], um, volume, axis, seat_sheets
         )
         decided = len(set(clear.values())) == 1 and agree > 0.9
-        # nothing clear: the way most of the group faces, because the front is the written side in all published meshes
+        # Nothing clear: the side the density leans to, however weakly. The grid of a sheet says nothing about it: whole
+        # blocks of traced sheets come out with the written side at the back. Without any density, the way most face.
         usual = np.sign((area[members] * sign[members]).sum()) or 1
-        best = next((clear[cue] for cue in ('axis', 'seat', 'bend') if cue in clear), usual)
+        lean = np.sign(value.get('seat', 0)) or usual
+        best = next((clear[cue] for cue in ('axis', 'seat', 'bend') if cue in clear), lean)
         for i in members:
             seen = {cue: round(v * int(sign[i]) if cue != 'circle' else v, 2) for cue, v in value.items()}
             evidence = dict(

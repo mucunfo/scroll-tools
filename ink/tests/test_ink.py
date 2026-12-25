@@ -206,8 +206,23 @@ def test_density_shows_the_side(tmp_path):
     assert min(face.seat(good, volume, 9.4)) > 50
     assert max(face.seat(good.turned_over(), volume, 9.4)) < -50
     for sheet in (good, good.turned_over()):
-        side = face.decide([sheet], 9.4, volume)[0]
-        assert side.decided and side.front == (sheet is good) and 'seat' in side.evidence['clear']
+        alone = face.decide([sheet], 9.4, volume)[0]  # traced on the back of the papyrus it would look just the same
+        assert not alone.decided and alone.front == (sheet is good)
+        apart = [Sheet(sheet.points + np.float32([0, 0, i]), sheet.valid, sheet.step) for i in range(5)]
+        group = face.decide(apart, 9.4, volume)
+        assert all(s.decided and s.front == (sheet is good) and 'seat' in s.evidence['clear'] for s in group)
+
+
+def test_an_undecided_side_follows_the_density_not_the_grid(tmp_path):
+    """A flat sheet has no bend, so its side stays open; the better guess is still where the papyrus is."""
+    a = np.full((64, 160, 160), 60, np.uint8)
+    a[20:32] = 180
+    write_volume(tmp_path / 'v', a)
+    x, y = np.meshgrid(np.arange(16.0) * 8 + 10, np.arange(16.0) * 8 + 10)
+    flat = Sheet(np.stack([x, y, np.full(x.shape, 32.0)], -1).astype(np.float32), np.ones(x.shape, bool), 8.0)
+    for sheet, written_in_front in ((flat, False), (flat.turned_over(), True)):
+        side = face.decide([sheet], 9.4, Volume(tmp_path / 'v'))[0]
+        assert not side.decided and side.front == written_in_front
 
 
 # ---------------------------------------------------------------- the networks

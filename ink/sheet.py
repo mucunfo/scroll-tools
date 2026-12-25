@@ -107,7 +107,12 @@ def load(path):
     return Sheet(points, valid, 1 / float(scale))
 
 
-def save(path, sheet, name, um=None):
+def noted_side(path):
+    """What `save` was told about the written side of this sheet, {} when nothing"""
+    return json.loads(Store(path)('meta.json') or b'{}').get('written_side') or {}
+
+
+def save(path, sheet, name, um=None, written_side=None):
     import tifffile
 
     os.makedirs(path, exist_ok=True)
@@ -124,6 +129,8 @@ def save(path, sheet, name, um=None):
     }
     if um:
         meta['area_cm2'] = sheet.area_cm2(um)
+    if written_side:
+        meta['written_side'] = written_side
     with open(f'{path}/meta.json', 'w') as f:
         json.dump(meta, f, indent=1)
 

@@ -9,6 +9,7 @@ SHEET and VOLUME (OME-Zarr) may be local, http(s):// or s3://. Only the chunks a
 """
 
 import argparse
+import glob
 import hashlib
 import html
 import json
@@ -64,6 +65,7 @@ class Reader:
         for name in o.model:
             tile = o.tile or (MODELS[name].tile if name in MODELS else 256)
             self.nets.append(Net(model_file(name, o.weights), tile, o.threads, o.precision))
+        self.earlier = earlier_sides(o.face_from) if o.face_from else {}
         self.axis = face.load_axis(o.umbilicus, o.volume, o.um, o.umbilicus_um) if o.umbilicus else None
 
     # ------------------------------------------------------------ geometry
@@ -85,11 +87,21 @@ class Reader:
             raise ValueError(f'{outside:.0%} of the sheet lies outside the scan: is --mesh-level right?')
         return sheet
 
-    def side(self, sheet):
+    def side(self, sheet, path):
         """Side(front, decided, evidence) of a sheet on its own."""
         if self.options.face != 'auto':
             return self.given_side()
-        return face.decide([sheet], self.um, self.volume, self.axis)[0]
+        known = self.known_side(path)
+        if self.earlier and not known:
+            raise SystemExit(f'--face-from: no report there is about {path}')
+        return known or face.decide([sheet], self.um, self.volume, self.axis)[0]
+
+    def known_side(self, path):
+        """The side an earlier run decided, or None. A batch sees the neighbours of a sheet, a sheet read alone does not."""
+        noted = sheets.noted_side(path)
+        if noted.get('decided'):  # written by this tool, which turns the written side to the front
+            return face.Side(bool(noted['front']), True, dict(inherited=str(path)))
+        return self.earlier.get(place(path))
 
     def given_side(self):
         return face.Side(self.options.face != 'back', self.options.face != 'both', dict(given=self.options.face))
@@ -124,7 +136,7 @@ class Reader:
         wall, cpu, received = time.time(), time.process_time(), volume.store.bytes
         info = {}
         sheet = self.load(path) if sheet is None else sheet
-        side = side or self.side(sheet)
+        side = side or self.side(sheet, path)
         if not side.front:
             sheet = sheet.turned_over()
         sheet = self.lay_out(sheet, info)
@@ -229,7 +241,8 @@ class Reader:
             write_zarr(f'{out}/layers.zarr', layers, attrs)
         scale = 2.0**o.level
         kept = (sheet.upside_down() if o.turn else sheet).scaled(scale)
-        sheets.save(f'{out}/{name}.tifxyz', kept, name, um / scale)
+        noted = dict(front=True, decided=side.decided)
+        sheets.save(f'{out}/{name}.tifxyz', kept, name, um / scale, noted)
 
         caption = f'{name}, {report["area_cm2"]:.1f} cm2, {um:g} um per pixel, {" + ".join(o.model)}'
         views = [('', page.ink, page.papyrus, turn)]
@@ -279,6 +292,26 @@ class Reader:
                     with open(f'{path}/{file}', 'rb') as f:
                         digest.update(hashlib.sha1(f.read()).digest())
         return digest.hexdigest()[:16]
+
+
+# ---------------------------------------------------------------- what an earlier run found
+def place(path):
+    return str(path).rstrip('/') if '://' in str(path) else os.path.realpath(path)
+
+
+def earlier_sides(where):
+    """{sheet: Side} from a report.json, from the output folder of one sheet, or from that of a batch"""
+    files = [where, f'{where}/report.json', *glob.glob(f'{glob.escape(where)}/*/report.json')]
+    files = [f for f in files if os.path.isfile(f)]
+    if not files:
+        raise SystemExit(f'--face-from {where}: no report.json there')
+    sides = {}
+    for file in files:
+        with open(file) as f:
+            report = json.load(f)
+        side = face.Side(report['face'] == 'front', report['face_decided'], dict(inherited=file))
+        sides[place(report['source'])] = side
+    return sides
 
 
 # ---------------------------------------------------------------- many sheets
@@ -386,6 +419,8 @@ def decide_sides(reader, loaded):
     o = reader.options
     if o.face != 'auto':
         return {path: reader.given_side() for path in loaded}
+    known = {path: reader.known_side(path) for path in loaded}
+    known = {path: side for path, side in known.items() if side}
     paths = list(loaded)
     sides = face.decide([loaded[p] for p in paths], reader.um, reader.volume, reader.axis)
     groups = {}
@@ -400,7 +435,9 @@ def decide_sides(reader, loaded):
     if unsure and any(len(g[0].evidence['clear']) > 1 for g in unsure):
         hint = ' Is it the umbilicus of this scan?' if reader.axis else ''
         print(f'warning: the cues for the written side contradict each other.{hint}', file=sys.stderr)
-    return dict(zip(paths, sides))
+    if known:
+        print(f'written side of {len(known)} sheets kept from an earlier run', flush=True)
+    return {**dict(zip(paths, sides)), **known}
 
 
 def write_ranking(out, reports):
@@ -469,6 +506,11 @@ def parse(arguments=None):
         choices=['auto', 'front', 'back', 'both'],
         default='auto',
         help='auto: see "Which side?" in the README',
+    )
+    add(
+        '--face-from',
+        metavar='REPORT',
+        help='auto: keep the side an earlier run decided: a report.json, or the output folder of a sheet or of a batch',
     )
     add('--umbilicus', help='scroll axis: a published umbilicus.json, or index.json of ../sheets')
     add('--umbilicus-um', type=float, help='voxel size the umbilicus is written in, when the file does not say')
