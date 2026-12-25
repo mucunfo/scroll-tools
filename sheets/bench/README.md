@@ -164,7 +164,7 @@ python strip.py PHerc0139 out/0139/sheets --z 3456:4608 --drop 40-45            
 python strip.py PHerc0343P out/0343P/sheets                                                # the last row
 ```
 
-The other `sheets.py` commands are in the [main README](../README.md#slabs-across-a-scroll-and-whole-scans).
+The other `sheets.py` commands are in [SLABS.md](SLABS.md#the-runs).
 
 ### ATLAS-30K
 
@@ -232,6 +232,14 @@ and on the tuning slab that it gives the same winding numbers to the byte. The s
 The same changes are listed in section 8 of [PROTOCOL.md](PROTOCOL.md). The two columns *area judged* and *off the layer* and the four extra blocks were added on the same day.
 
 ## Pictures
+
+The first picture of the main README, the same 5 mm of papyrus on every mesh (`WORK/out/BLOCK` holds the patches of each method):
+
+```bash
+python same_place.py same_place.jpg 0139-1 0814-1 --sets "sheets=sheets" "official track graph=tracks_dense" "official GrowPatch=growpatch"
+```
+
+It shows one place per block. The numbers are in the tables above.
 
 One slice through the middle of a block: reference, sheets, track graph (dense), GrowPatch. One colour per patch. 1447-1 is from a scroll nobody tuned for. In P4-1 our purity is worst, in 0139-1 second worst.
 
