@@ -13,7 +13,7 @@ This is the page of median gain in the band where the fit was worst. On most pag
 | tool, measure | before, or the best official tool | ours | where it loses |
 |---|---|---|---|
 | [`restack/`](restack): ink AUC, 59 pages | 0.918 on the published fit | **0.958** | the median page gains only 0.002 |
-| [`sheets/`](sheets): published papyrus covered, nine blocks drawn by lot | 45 %, in 471 s | **68 %**, in 63 s | purity is a draw, 97 % each; it fails on PHerc0841 |
+| [`sheets/`](sheets): published papyrus covered, nine blocks drawn by lot | 45 %, in 471 s | **72 %**, in 55 s | purity is a draw, 97 % each; it fails on PHerc0841. The patches of ATLAS-30K are purer and cover less |
 | [`ink/`](ink): processor time for the same AUC | 3.4 s per tile, INT8 file of vesuvius-lite | **0.2 s**; 0.9 s when held to a laptop's instructions | the ink models are not ours, and they can invent ink |
 
 AUC says how well ink is told from bare papyrus: 1 is perfect, 0.5 is chance. Every table, the bad cases and the commands are in the README of each folder. The strictest test, on papyrus [set aside](docs/HELDOUT.md) before we wrote any code, has a page of its own.
@@ -29,13 +29,13 @@ python3 -m venv venv && . venv/bin/activate && pip install -r requirements.txt
 python demo.py
 ```
 
-The demo cuts a small piece of PHerc0139 into 39 sheets, reads the ink on one of them and writes `out/demo/demo.jpg`. From a clean clone it took 66 seconds on 4 cores of a server with a fast connection, installation and downloads included, and 131 to 187 seconds on a busy one; with the ink model
+The demo cuts a small piece of PHerc0139 into 49 sheets, reads the ink on one of them and writes `out/demo/demo.jpg`. From a clean clone it took 66 seconds on 4 cores of a server with a fast connection, installation and downloads included, and 131 to 187 seconds on a busy one; with the ink model
 held to the instructions of a laptop processor (AVX2) it takes about 15 seconds more. It downloads 0.9 GB in all (packages, prediction, scan and model), so on a line of 100 Mbit/s add a little over a minute. It needs about 2 GB of free memory.
 `python demo.py --wide` makes this picture, in 100 seconds here and with 0.7 GB more to download:
 
 ![A piece of PHerc0139: the scan cut into sheets, and the ink on one of them](docs/demo-wide.jpg)
 
-*Left: a piece of PHerc0139 cut into 97 sheets, each in its own colour. Right: the white sheet laid flat, with the ink in red. Nobody drew or clicked anything. This is a showcase, not a test: `sheets/` was tuned on this part of the scroll, the ink model was trained on this scroll, and we chose a place where the writing is clear.*
+*Left: a piece of PHerc0139 cut into 102 sheets, each in its own colour. Right: the white sheet laid flat, with the ink in red. Nobody drew or clicked anything. This is a showcase, not a test: `sheets/` was tuned on this part of the scroll, the ink model was trained on this scroll, and we chose a place where the writing is clear.*
 
 ## From the scan to the letter
 

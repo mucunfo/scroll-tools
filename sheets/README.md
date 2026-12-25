@@ -6,10 +6,10 @@ No GPU, no annotation, no seed points.
 
 ![The same place on the published mesh, on sheets, on the official track graph and on the official GrowPatch: fibres and cut, two scrolls](img/same_place.jpg)
 
-*The same 5 mm of papyrus in two scrolls, on two blocks drawn by lot. Above: the fibres on the surface that each program made. Black: no patch of 0.1 cm² or more there. Below: a cut through the scroll; white is the sheet shown above, every other patch has its own colour.
+*From the program of 24 December. The same 5 mm of papyrus in two scrolls, on two blocks drawn by lot. Above: the fibres on the surface that each program made. Black: no patch of 0.1 cm² or more there. Below: a cut through the scroll; white is the sheet shown above, every other patch has its own colour.
 The place was picked from the published mesh alone, where it is most complete. The published sheets of PHerc0814 were grown automatically. Commands: [bench/](bench/README.md#pictures).*
 
-**Ready to open:** 450 sheets, 656 cm², of PHerc0139, PHercMAN5 and PHerc0343P are in [`ready/`](ready) (CC BY-NC 4.0).
+**Ready to open:** 450 sheets, 656 cm², of PHerc0139, PHercMAN5 and PHerc0343P are in [`ready/`](ready) (CC BY-NC 4.0, made with the program of 24 December). They are meshes to read: `../ink` and the official renderer take them as they are. They are not made as input for a spiral fit, and we did not try that.
 
 ## Use it
 
@@ -18,7 +18,7 @@ pip install numpy numcodecs urllib3      # plus g++ and zlib; the C++ part build
 URL=https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com
 M7_0139=$URL/PHerc0139/representations/predictions/surfaces/20250728140407-surface-20260413222639-surface-m7-L0-th0.2.zarr
 
-python sheets.py $M7_0139 out/first --z 3456:4032 --y 2880:4032 --x 2304:3456      # 57 sheets, 24.7 cm2, in 0.5 to 1.5 minutes
+python sheets.py $M7_0139 out/first --z 3456:4032 --y 2880:4032 --x 2304:3456      # 59 sheets, 25.5 cm2, in 0.5 to 1.5 minutes
 ```
 
 - **Input:** the prediction, over https or from a local folder. `--z 3456:4608` takes a slab of the scroll; without `--z`, `--y` and `--x` it takes the whole scan. `--threads`, `--min-area`, `--step` and the rest: `python sheets.py --help`.
@@ -26,25 +26,28 @@ python sheets.py $M7_0139 out/first --z 3456:4032 --y 2880:4032 --x 2304:3456   
 
 ## Results
 
-*Purity* is the share of a sheet that stays on one winding. It can be checked only where published meshes exist: 19 % of our area on the nine blocks. *Covered* is the share of those meshes that got a sheet. Sheets of 0.1 cm² or more count. The official tools were stopped at about 440 processor seconds; the track graph was still gaining.
+The program was changed on 25 December 2026 so that it throws away less good papyrus: [what changed, what it gained and what it cost](bench/README.md#second-round-25-december-2026).
+
+*Purity* is the share of a sheet that stays on one winding. It can be checked only where published meshes exist: 18 % of our area on the nine blocks. *Covered* is the share of those meshes that got a sheet. Sheets of 0.1 cm² or more count. The official tools were stopped at about 440 processor seconds; the track graph was still gaining.
 
 | | covered: mean, worst block | purity: mean, worst block | mixed patches | processor time |
 |---|---|---|---|---|
 | *Nine blocks of 1024³ voxels (about 1 cm) from seven scrolls, drawn by lot, rules frozen before any method ran* | | | | |
-| **sheets** | **68 %**, 43 % | 97.4 %, 91.0 % | 35 of 220 | 63 s |
+| **sheets** | **72 %**, 51 % | 97.2 %, 91.7 % | 41 of 231 | 55 s |
+| sheets as of 24 December | 68 %, 43 % | 97.4 %, 91.0 % | 35 of 220 | 53 s |
 | official track graph (`grow_track_graph.py`), tracks twice as dense | 45 %, 15 % | 96.8 %, 90.8 % | 84 of 417 | 471 s |
 | official GrowPatch (`vc_grow_seg_from_seed`) | 13 %, 2 % | 88.4 %, 59.0 % | 29 of 88 | 513 s |
 | *14 blocks of three scrolls, [set aside](../docs/HELDOUT.md) before we wrote any code, opened once* | | | | |
-| **sheets** | **81 %**, 62 % | 99.2 %, 97.3 % | 38 of 474 | 46 s |
+| **sheets as of 24 December** | **81 %**, 62 % | 99.2 %, 97.3 % | 38 of 474 | 46 s |
 | official track graph, tracks twice as dense | 57 %, 35 % | 98.4 %, 96.4 % | 68 of 879 | 451 s |
 | official GrowPatch | 31 %, 8 % | 94.9 %, 73.7 % | 74 of 305 | 494 s |
 
 **Where it does not win**
 
-- **Purity is a draw with the track graph**, and larger sheets are less pure: in patches of 0.5 cm² or more it is 94.7 % on average, and 21 of 67 are mixed.
+- **Purity is a draw with the track graph**, and larger sheets are less pure: in patches of 0.5 cm² or more it is 95.3 % on average, and 25 of 72 are mixed.
 - It covers more than both rivals on every one of the nine blocks and on 13 of the 14; on the other one it covers less than both.
-- **On PHerc0841 it fails:** 6 of 11 judged sheets are mixed, against 1 of 15 for the track graph.
-- The published patches of ATLAS-30K are purer (99.1 % against 93.5 % on four blocks) and cover less (23 % against 83 %).
+- **On PHerc0841 it fails:** 8 of 13 judged sheets are mixed (6 of 11 before the last change), against 1 of 15 for the track graph.
+- **Next to [ATLAS-30K](bench/README.md#atlas-30k)**, on four other blocks: its published patches are purer (99.1 % against 93.4 %) and cover less (23 % against 84 %). Both together cover 85 %. It is the better set to train on; sheets fills the papyrus between its patches, in larger pieces.
 
 Every block, the rivals' settings, one [correction](bench/README.md#correction-of-24-december-2026) and the command behind each table: [bench/](bench/README.md).
 
@@ -54,22 +57,28 @@ Every block, the rivals' settings, one [correction](bench/README.md#correction-o
 
 *PHercParis4, set-aside part, same ink model on both. Two places where the letters are clear, chosen by us. The model was trained on this scroll.*
 
-Where a sheet exists, 79 % of the labelled papyrus of the set-aside parts, the mean ink AUC at the same points is 0.92 on our sheets and 0.96 on the published meshes. 17 of 22 comparisons are within 0.05, the worst is 0.16 lower.
+Where a sheet exists, 79 % of the labelled papyrus of the set-aside parts, the mean ink AUC at the same points is 0.92 on our sheets (program of 24 December) and 0.96 on the published meshes. 17 of 22 comparisons are within 0.05, the worst is 0.16 lower.
 
-**It can lose the very place with the writing.** At the published letters of PHerc0306B (slices 9216 to 9921) the prediction has 97 % of the points and our sheets have 51 %. The line that can be read on the published mesh cannot be read on ours.
+**A line that was torn is whole.** At the published letters of PHerc0306B (slices 9216 to 9921) the prediction was there, but the sheets of the program of 24 December had a hole through the letters: 87 % of the inked points of the line had a sheet of 0.5 cm² or more. Now it is 99.6 %.
+
+![The ink on our sheet of that line, before and after](img/line_0306B.jpg)
+
+*The same place of PHerc0306B, a scroll that the ink model was not trained on. Above: our sheet from the program of 24 December. Below: from the present program. The writing score of `ink/` went from 1.7 to 4.2; the published mesh has 4.7. The program was tuned on this line, so it shows what was repaired and is not a test. An earlier count of this place,
+with another measure, gave 97 % for the prediction and 51 % for the sheets; it was not repeated.* On a second text, which tuned nothing, the gain is small: 90.9 % of the inked points of a page of PHercParis4, before 88.7 %, and the page is now three sheets instead of one ([more](bench/README.md#second-round-25-december-2026)).
 
 ### Slabs and whole scans
 
 | scroll, slices | area | sheets of 1 cm² or more | largest | purity | mixed sheets | area judged |
 |---|---|---|---|---|---|---|
-| PHerc0139, 3456 to 4608, **tuned here** | 493 cm² | 100 | 28.4 cm² | 96.0 % | 43 of 110 | 28 % |
-| PHerc0139, 1728 to 2880, not seen before | 293 cm² | 81 | 6.3 cm² | **91.5 %** | 83 of 132 | 19 % |
-| PHerc0139, 7488 to 8640, not seen before | 477 cm² | 119 | 12.3 cm² | **90.7 %** | 57 of 115 | 12 % |
-| PHerc0343P, the whole scan of a fragment | 94 cm² | 25 | 2.4 cm² | 97.7 % | 6 of 37 | 16 % |
-| PHercMAN5, the whole scroll | 403 cm² | 64 | 9.5 cm² | not known | - | - |
-| PHerc0175A, the whole scroll, 11 cm, in six slabs | 5,072 cm² | 1,014 | 19.0 cm² | not known | - | - |
+| PHerc0139, 3456 to 4608, **tuned here** | 529 cm² | 116 | 25.7 cm² | 95.5 % | 44 of 113 | 26 % |
+| PHerc0139, 1728 to 2880, not seen before | 388 cm² | 97 | 5.6 cm² | **90.9 %** | 97 of 155 | 19 % |
+| PHerc0139, 7488 to 8640, not seen before | 610 cm² | 152 | 12.0 cm² | **89.7 %** | 68 of 124 | 11 % |
+| PHerc0343P, the whole scan of a fragment | 112 cm² | 29 | 2.5 cm² | 97.7 % | 7 of 43 | 16 % |
+| PHercMAN5, the whole scroll | 506 cm² | 91 | 10.6 cm² | not known | - | - |
+| PHerc0175A, the whole scroll, 11 cm, in six slabs (24 December) | 5,072 cm² | 1,014 | 19.0 cm² | not known | - | - |
 
-PHerc0175A took 4.2 hours and 3.1 GB of memory on a desktop computer. No sheet crosses from one slab to the next, most of its 10,116 sheets are small, and two of the largest, 18 cm² each, are not papyrus: they lie in the empty space around the scan.
+The last row is from the program before the change. In the others the change gave 7 % more area in the tuned slab and 19 to 32 % more in the unseen ones; where purity can be measured it cost up to 1 point.
+PHerc0175A took 4.2 hours and 3.1 GB of memory on a desktop computer. No sheet crosses from one slab to the next, most of its 10,116 sheets are small, and two of the largest, 18 cm² each, are not papyrus: they lie in the empty space around the scan. The present program drops what lies [outside the scroll](METHOD.md#outside-the-scroll).
 Two crushed scrolls, the pictures, the places where the sheets err, time and memory: [bench/SLABS.md](bench/SLABS.md).
 
 ## Output
@@ -95,7 +104,7 @@ vc_render_tifxyz -v $URL/PHerc0343P/volumes/20260304131111-2.215um-0.4m-111keV-m
 
 ![A sheet of PHerc0343P, drawn by the official renderer](img/render_0343P.jpg)
 
-*The largest sheet of the whole PHerc0343P scan (2.4 cm²), drawn by `vc_render_tifxyz`. Black stripes are gaps of the papyrus; holes with straight edges are places where the sheet has no grid.*
+*The largest sheet of the whole PHerc0343P scan with the program of 24 December (2.4 cm²), drawn by `vc_render_tifxyz`. Black stripes are gaps of the papyrus; holes with straight edges are places where the sheet has no grid.*
 
 ### Open the sheets in VC3D
 
@@ -111,8 +120,7 @@ Press *New* for the UUID namespace at every import: the names `s00000`, `s00001`
 - It separates what the prediction shows. Where the model fused two layers or left a hole, the sheet ends. The prediction also decides where the surface lies in the papyrus; use `restack/` or `snap/` to move it onto the ink.
 - In pressed places it leaves large areas without a sheet, and its sheets there slip to the neighbour more often.
 - It needs room. In cubes of 384 voxels it covered 58 % of the reference, and once nothing; GrowPatch covers more there if small pieces count. Give it 640 voxels or more.
-- Where the prediction marks something in the empty space around the scan, it makes sheets of that too.
-- Winding numbers count from an arbitrary zero and may differ by a constant between parts of a scroll that nothing connects. The winding sense is decided anew in every run and can disagree between slabs of one scroll. If you know it, `--set spin=1` or `--set spin=-1` fixes it.
+- Winding numbers count from an arbitrary zero and may differ by a constant between parts of a scroll that nothing connects. The winding sense is found anew in every run and can disagree between slabs of one scroll; the program warns when the evidence is weak. `--handedness` decides it once for a scroll, by hand or by a vote of earlier runs ([how](METHOD.md#which-way-the-scroll-is-wound)).
 - If the core of the scroll is outside the box, the program says so, looks for the axis outside and leaves `handedness` null, because it cannot be seen from there. The sheets are cut as usual. `--umbilicus` gives the axis if you know it. The test for this can err: on the PHercParis4 block P4-axis the core is inside and the program puts it outside (its sheets are fine there).
 
 How it works, and how it differs from ThaumatoAnakalyptor and the spiral fit: [METHOD.md](METHOD.md).
@@ -130,7 +138,7 @@ python figures.py opened out/0139 CT_ZARR s00000 opened.jpg
 ## Tests
 
 `python tests/test_sheets.py` makes a small scroll with a known answer (one spiral with holes and with lumps that glue turns together) and checks that no sheet
-changes turn, that 1 and 4 threads give the same bytes, that a run killed twice ends with the same bytes and the summed cost, that a box without the core is noticed, and that a prediction of level 2 gives coordinates of level 0. On the PHerc0139 tuning block, 1, 2 and 4 threads
+changes turn, that 1 and 4 threads give the same bytes, that a run killed twice ends with the same bytes and the summed cost, that a box without the core is noticed, that a prediction of level 2 gives coordinates of level 0, that nothing outside the scroll becomes a sheet, that a bulge is written without a hole, and that the handedness can be decided once. On the PHerc0139 tuning block, 1, 2 and 4 threads
 gave the same bytes.
 
 ## Licence
