@@ -63,7 +63,7 @@ The worst places, the limits and the z where the highest third of each scroll be
 python overlay.py out/w00 -o w00-ink.zarr          # or several folders, or the folder of a whole batch
 ```
 
-This puts the ink map back into the scan: an OME-Zarr on the grid of the scan, with the ink in the voxels within 3 voxels of the sheet and nothing elsewhere. 3.3 cm² took 25 seconds and 23 MB. In VC3D, with a project on the same scan ([steps](../README.md#open-the-results-in-vc3d)):
+This puts the ink map back into the scan: an OME-Zarr on the grid of the scan, with the ink in the voxels within 3 voxels of the sheet and nothing elsewhere. 3.3 cm² took 21 seconds, 23 MB on disk and 0.3 GB of memory; memory grows with the number of sheets that cross the same slices, not with the height of the roll (the largest batch we tried: 7 sheets, 7.7 cm²). In VC3D, with a project on the same scan ([steps](../README.md#open-the-results-in-vc3d)):
 
 1. *File > Attach Volume...*, the `.zarr` folder.
 2. *File > Stores > Import from Folder...*, `NAME.tifxyz`, as in the steps for sheets. Click it in *Volume Package*.
@@ -73,7 +73,7 @@ This puts the ink map back into the scan: an OME-Zarr on the grid of the scan, w
 
 *PHerc0814, segment 20250925222237, in VC3D 54e1f07 of 25 December 2026. The ink lies on the sheet and, on the right, on the same papyrus in the slices. The Vesuvius Challenge has published this segment with a map of the same model, Argus V3, which was trained on this scroll.*
 
-Also tried with a 2.4 µm scan read with `--level 2`. The panel *Ink Detection* of VC3D is something else: it only shows the maps published in the catalog. When several sheets are given and two come closer than the 3 voxels, the larger value is kept, so ink can show on a neighbour; `--thick 1` helps.
+Also tried with a 2.4 µm scan read with `--level 2`. The panel *Ink Detection* of VC3D is something else: it only shows the maps published in the catalog. When several sheets are given and two come closer than the 3 voxels, the larger value is kept, so ink can show on a neighbour; `--thick 1` should help (not tried in VC3D). Where the written side is not decided the map shows the first reading and says so; `--other-side` shows the other. Pages read with `--turn` before 26 December 2026 lie one grid cell off their `.tifxyz`: `overlay.py` refuses them, and `ink.py` reads them again.
 
 ## Does it read what is written?
 
@@ -156,7 +156,7 @@ The default model is Argus V3. `--model` takes four others, or several to averag
 
 ## Good to know
 
-- A page may come out upside down: which end of a scroll is up is not in the data. `--turn` turns it.
+- A page may come out upside down: which end of a scroll is up is not in the data. `--turn` turns it, and its `.tifxyz` with it.
 - `--hold-out Z0:Z1` blanks a range of the scan as it is read, for people who keep test data apart.
 - The layers agree with the published surface volume of the same mesh (PHerc0841 w00, four windows of 512 x 512 pixels, 28 layers): mean r 0.98, and 0.03 to 0.29 with the order of the layers reversed.
 - Every table can be made again with one command: [`eval/`](eval).

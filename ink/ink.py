@@ -142,6 +142,7 @@ class Reader:
             raise ValueError('the sheet is too small to read')
 
         report = dict(sheet=name, source=str(path), volume=volume.path, level=volume.level, um=um, models=o.model)
+        report.update(depth=o.depth, turn=o.turn)
         report.update(face='front' if side.front else 'back', face_decided=side.decided, face_evidence=side.evidence)
         report.update(score.writing(page.ink, page.mask, um, page.papyrus))
         report.update(info, area_not_read=round(max(lost, 0), 3))
@@ -150,12 +151,12 @@ class Reader:
                 f'{name}: on {report["flooded"]:.0%} of the page nearly everything is called ink; not writing',
                 flush=True,
             )
-        self.write_results(sheet, page, side, out, name, report)
+        page_px = self.write_results(sheet, page, side, out, name, report)
         cpu = time.process_time() - cpu + page.cpu_before
         if o.controls:
             report['controls'] = self.controls(sheet, page, out, name)
         report.update(
-            page_px=list(page.mask.shape),
+            page_px=page_px,
             cpu_s=round(cpu, 1),
             cpu_s_cm2=round(cpu / area, 1),
             render_cpu_s=round(page.state['render_cpu'], 1),
@@ -219,9 +220,11 @@ class Reader:
 
         o, um = self.options, self.um
         mask = page.mask
-        turn = (lambda a: a[::-1, ::-1]) if o.turn else (lambda a: a)
+        # the grid ends one step before the page does: turning the whole page would shift it against NAME.tifxyz
+        ends = tuple(slice(0, round((n - 1) * sheet.step)) for n in sheet.valid.shape)
+        turn = (lambda a: a[(...,) + ends][..., ::-1, ::-1]) if o.turn else (lambda a: a)
         if page.layers is not None:
-            layers = page.layers[:, ::-1, ::-1] if o.turn else page.layers
+            layers = turn(page.layers)
             attrs = dict(source=report['source'], volume=self.volume.path, um=um, surface_layer=page.half)
             write_zarr(f'{out}/layers.zarr', layers, attrs)
         scale = 2.0**o.level
@@ -231,7 +234,7 @@ class Reader:
         caption = f'{name}, {report["area_cm2"]:.1f} cm2, {um:g} um per pixel, {" + ".join(o.model)}'
         views = [('', page.ink, page.papyrus, turn)]
         if not side.decided:
-            mirror = lambda a: turn(a[:, ::-1])  # from the other side everything is seen mirrored
+            mirror = lambda a: turn(a)[:, ::-1]  # from the other side everything is seen mirrored
             views.append(('_other_side', page.ink_back, page.papyrus_back, mirror))
             caption += '. WRITTEN SIDE NOT DECIDED: compare with the other side'
         for suffix, ink, papyrus, view in views:
@@ -255,6 +258,7 @@ class Reader:
             rows.picture(ink, seen, um, report.get('row_angle', 0), report['rows']).save(f'{out}/{name}_rows.png')
         pair = [('papyrus', figure.grey(papyrus, seen)), ('ink', figure.grey(ink, seen, *figure.ink_window(ink, seen)))]
         figure.fit(figure.panel(pair, um, 2, 420), 900).save(f'{out}/thumb.jpg', quality=85)
+        return list(seen.shape)
 
     # ------------------------------------------------------------ what a finished sheet depends on
     def run_key(self, path, side):
@@ -262,6 +266,8 @@ class Reader:
         o = self.options
         names = 'model level mesh_level um overlap views depth flatten tile precision turn hold_out cells min_piece_cm2 block'
         used = {k: getattr(o, k) for k in names.split()}
+        if o.turn:
+            used['turn'] = 'on the grid'  # turned pages were one grid cell off before; the others stay as they are
         used.update(version=VERSION, volume=self.volume.path, front=side.front, decided=side.decided)
         for name in o.model:
             if os.path.isfile(name):

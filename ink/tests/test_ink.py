@@ -370,39 +370,138 @@ def test_sheet_outside_the_scan_is_refused(tmp_path, run):
 
 
 # ---------------------------------------------------------------- ink back in the scan
-@pytest.mark.parametrize('level', (0, 1))
-def test_overlay_puts_the_ink_on_the_papyrus(tmp_path, level):
-    """a page with ink on its left half: that half, and nothing else, lights up in the volume, at the voxel it came from"""
+def ink_folder(folder, scan, sheet, page, level=0, **more):
+    """what ink.py leaves behind, as far as overlay.py reads it"""
     import tifffile
 
+    os.makedirs(folder)
+    sheets.save(folder / 'a.tifxyz', sheet.scaled(2.0**level), 'a')
+    tifffile.imwrite(folder / 'a_ink.tif', page)
+    (folder / 'report.json').write_text(json.dumps(dict(sheet='a', volume=str(scan), level=level, um=9.4, **more)))
+
+
+def ramp(sheet, down, across):
+    """A page that rises evenly both ways, 0 where the grid has no cells."""
+    y, x = np.mgrid[tuple(slice(0, n) for n in sheets.page_size(sheet))]
+    h, w = ((n - 1) * sheet.step for n in sheet.valid.shape)
+    return np.where((y < h) & (x < w), np.rint(20 + down * y + across * x), 0).astype(np.uint8)
+
+
+@pytest.mark.parametrize('level', [0, 1])
+@pytest.mark.parametrize('down, across', [(1, 0), (0, 1)])
+def test_overlay_puts_the_ink_on_the_papyrus(tmp_path, level, down, across):
+    """a page that brightens by 1 per pixel: a shift by a pixel, in either direction, is a difference of 1"""
     for k in range(level + 3):
         shape = [-(-n * 2**level // 2**k) for n in (170, 160, 161)]
         write_volume(tmp_path / 'scan', np.zeros(shape, np.uint8), 32, k)
-    sheet, folder = rolled(), tmp_path / 'o/a'
-    os.makedirs(folder)
-    sheets.save(folder / 'a.tifxyz', sheet.scaled(2.0**level), 'a')
-    page = np.zeros(sheets.page_size(sheet), np.uint8)
-    page[:] = 1
-    page[:, : page.shape[1] // 2] = 200
-    tifffile.imwrite(folder / 'a_ink.tif', page)
-    (folder / 'report.json').write_text(json.dumps(dict(sheet='a', volume=str(tmp_path / 'scan'), level=level, um=9.4)))
-    overlay.build([str(folder)], str(tmp_path / 'ink.zarr'), thick=2)
+    sheet = rolled()
+    page = ramp(sheet, down, across)
+    ink_folder(tmp_path / 'o/a', tmp_path / 'scan', sheet, page, level)
+    overlay.build([str(tmp_path / 'o/a')], str(tmp_path / 'ink.zarr'), thick=2)
 
     volume = Volume(tmp_path / 'ink.zarr', level)
     assert volume.shape == Volume(tmp_path / 'scan', level).shape
     a = volume.box((0, 0, 0), volume.shape)
     # sampled along the sheet it gives the page back; 6 voxels off the sheet there is nothing
     stack, mask = sheets.render(sheet, volume, half=6)
-    mask[:, page.shape[1] // 2 - 4 : page.shape[1] // 2 + 4] = False  # the step between the halves is blurred by a voxel
     edge = np.zeros_like(mask)
-    edge[8:-8, 8:-8] = True
+    edge[8:-16, 8:-16] = True
     mask &= edge
-    assert np.abs(stack[6][mask].astype(int) - page[mask]).max() <= 1
+    off = stack[6][mask].astype(int) - page[mask]
+    # the larger of two values stays, which rounds up: on average under half a pixel, and the same all over the page
+    assert mask.sum() > 10000 and np.abs(off).max() <= 2 and -0.1 < off.mean() < 0.9
     assert not stack[0][mask].any() and not stack[12][mask].any()
     # the coarse level keeps the ink: the largest of eight voxels
     b = Volume(tmp_path / 'ink.zarr', level + 1).box((0, 0, 0), [-(-n // 2) for n in a.shape])
-    z, y, x = np.nonzero(a == 200)
-    assert len(z) and (b[z // 2, y // 2, x // 2] == 200).all()
+    padded = np.pad(a, [(0, n % 2) for n in a.shape])
+    eight = padded.reshape(b.shape[0], 2, b.shape[1], 2, b.shape[2], 2).max((1, 3, 5))
+    assert (b == eight).all()
     attrs = json.loads((tmp_path / 'ink.zarr/.zattrs').read_text())['multiscales'][0]['datasets']
     assert [d['path'] for d in attrs] == [str(k) for k in range(level, level + 3)]
     assert attrs[0]['coordinateTransformations'][0]['scale'] == [2.0**level] * 3
+
+
+@pytest.mark.parametrize('axis', [0, 1])
+def test_overlay_is_not_half_a_pixel_off(tmp_path, axis):
+    """keeping the larger value brightens every page alike; a shift brightens one ramp and darkens the opposite one"""
+    write_volume(tmp_path / 'scan', np.zeros((170, 160, 160), np.uint8))
+    sheet, off = rolled(), []
+    for sign in (1, -1):
+        page = ramp(sheet, 1, 0) if axis == 0 else ramp(sheet, 0, 1)
+        page = np.where(page, 128 + sign * (page.astype(int) - 128), 0).astype(np.uint8)
+        ink_folder(tmp_path / f'{sign}', tmp_path / 'scan', sheet, page)
+        overlay.build([str(tmp_path / f'{sign}')], str(tmp_path / f'{sign}.zarr'), thick=2)
+        stack, mask = sheets.render(sheet, Volume(tmp_path / f'{sign}.zarr', 0), half=0)
+        inner = slice(8, -16), slice(8, -16)
+        off.append((stack[0][inner].astype(int) - page[inner])[mask[inner]].mean())
+    assert abs(off[0] - off[1]) / 2 < 0.15, off
+
+
+def test_overlay_of_turned_other_and_moved_pages(tmp_path, run):
+    """the ink of this scan lies in the slices 60 to 70, however the page was turned, mirrored or read"""
+    sheets.save(tmp_path / 'b.tifxyz', rolled(), 'b')
+    for i, extra in enumerate(([], ['--turn'], ['--face', 'both'], ['--face', 'both', '--turn'], ['--depth', '4'])):
+        run('read', tmp_path / 'b.tifxyz', tmp_path / f'o{i}', '--flatten', 'never', *extra)
+        for other in (False, True):
+            out = tmp_path / f'{i}{other}.zarr'
+            overlay.build([str(tmp_path / f'o{i}')], str(out), thick=1, other_side=other)
+            a = Volume(out, 0).box((0, 0, 0), (160, 160, 160))
+            z, y, x = np.nonzero(a > 200)
+            assert len(z) and abs(z.mean() - 64.5) < 0.6 and z.min() >= 58 and z.max() <= 71, (extra, other)
+            # the front looks to the axis: 4 voxels along the normal is a radius of 56
+            radius = np.hypot(y - CENTRE, x - CENTRE).mean()
+            assert abs(radius - (56 if '--depth' in extra else 60)) < 0.6
+
+
+def test_overlay_refuses_a_page_that_is_off_its_sheet(tmp_path):
+    write_volume(tmp_path / 'scan', np.zeros((170, 160, 160), np.uint8))
+    sheet = rolled()
+    ink_folder(tmp_path / 'a', tmp_path / 'scan', sheet, ramp(sheet, 1, 0)[::-1, ::-1])  # as --turn once wrote it
+    with pytest.raises(ValueError, match='does not lie on its sheet'):
+        overlay.build([str(tmp_path / 'a')], str(tmp_path / 'ink.zarr'))
+    assert not (tmp_path / 'ink.zarr').exists()
+
+
+def test_overlay_replaces_only_what_it_wrote(tmp_path):
+    scan, out, sheet = tmp_path / 'scan', tmp_path / 'ink.zarr', rolled()
+    write_volume(scan, np.zeros((170, 160, 160), np.uint8))
+    (scan / '.zgroup').write_text('{"zarr_format": 2}')
+    ink_folder(tmp_path / 'a', scan, sheet, ramp(sheet, 1, 0))
+    build = lambda to, **k: overlay.build([str(tmp_path / 'a')], str(to), **k)
+    with pytest.raises(ValueError, match='it stays'):
+        build(scan, overwrite=True)
+    assert Volume(scan, 0).shape == (170, 160, 160)
+    build(out)
+    with pytest.raises(ValueError, match='exists'):
+        build(out)
+    build(out, thick=1, overwrite=True)
+    before = sorted(p.name for p in tmp_path.iterdir())
+    os.rename(scan, tmp_path / 'gone')
+    with pytest.raises(FileNotFoundError):
+        build(out, overwrite=True)  # it cannot be made again: the old one stays
+    assert Volume(out, 0).shape == (170, 160, 160)
+    assert len(before) == len(list(tmp_path.iterdir()))
+
+
+def test_overlay_writes_as_it_goes_up(tmp_path, monkeypatch):
+    """sheets one above the other: the same volume as from one pass, with only a few layers of chunks in memory"""
+    write_volume(tmp_path / 'scan', np.zeros((1300, 160, 160), np.uint8), 160)
+    folders = []
+    for i in range(8):
+        sheet = rolled(z0=20.0 + 145 * (i * 5 % 8))
+        ink_folder(tmp_path / f'o/{i}', tmp_path / 'scan', sheet, ramp(sheet, 1, 0))
+        folders.append(str(tmp_path / f'o/{i}'))
+    most, paint = [], overlay.Painter.paint
+
+    def watched(self, target, row, col):
+        paint(self, target, row, col)
+        most.append(len({index[0] for index in target.chunks}))
+
+    monkeypatch.setattr(overlay.Painter, 'paint', watched)
+    overlay.build(folders, str(tmp_path / 'some.zarr'))
+    assert max(most) <= 4
+    monkeypatch.setattr(overlay.Level, 'finish', lambda self, z=None, f=overlay.Level.finish: z is None and f(self))
+    overlay.build(folders, str(tmp_path / 'all.zarr'))
+    assert max(most) >= 9
+    boxes = [Volume(tmp_path / n, 0).box((0, 0, 0), (1300, 160, 160)) for n in ('some.zarr', 'all.zarr')]
+    assert boxes[0].any() and (boxes[0] == boxes[1]).all()
