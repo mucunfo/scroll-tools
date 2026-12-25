@@ -66,7 +66,7 @@ Sheets of all three tools, and the ink maps, open in the window of [VC3D](https:
 3. **Look.** *Volume Package* in the bar at the bottom lists them; click a name and the sheet is drawn from the scan. Ctrl+click on the sheet takes the slices to that point, where every sheet is a line on the papyrus. *Viewer Controls* makes the lines thicker.
 4. **The ink.** `python ink/overlay.py` turns ink maps into a volume; attach it and choose it under *Overlay* ([how](ink/README.md#the-ink-in-vc3d)).
 
-What it looks like: [`sheets/`](sheets/README.md#open-the-sheets-in-vc3d), [`restack/`](restack/README.md#open-it-in-vc3d), [`ink/`](ink/README.md#the-ink-in-vc3d). **Sheets written before 25 December 2026 do not open:** VC3D refuses all of them, for a field in `meta.json` (`sheets/`) or the number type of `turn_shift.tif` (`restack/`).
+New to VC3D? [From nothing to one of our sheets, in 10 minutes](docs/VC3D_QUICKSTART.md). What it looks like: [`sheets/`](sheets/README.md#open-the-sheets-in-vc3d), [`restack/`](restack/README.md#open-it-in-vc3d), [`ink/`](ink/README.md#the-ink-in-vc3d). **Sheets written before 25 December 2026 do not open:** VC3D refuses all of them, for a field in `meta.json` (`sheets/`) or the number type of `turn_shift.tif` (`restack/`).
 For `sheets/`, run the same `sheets.py` command again on the same folder; it does not solve again if its `work` folder is still there. Take the mesh of PHerc0814 again from this repository. For your own older output of `restack/`, change the number type in place:
 
 ```bash

@@ -103,7 +103,7 @@ vc_render_tifxyz -v $URL/PHerc0343P/volumes/20260304131111-2.215um-0.4m-111keV-m
 
 *245 sheets of a block of PHercMAN5 (`--z 3456:4608 --y 1152:3456 --x 1152:3456`, less than two minutes on 3 threads) in VC3D 54e1f07 of 25 December 2026. Left: the largest, 2.6 cm², drawn from the public 2.4 µm scan. Right: slices XY and YZ at the blue circle, each sheet a line (the thin straight one at the rim is a published mesh). Lines thickened in* Viewer Controls.
 
-The steps are in the [main README](../README.md#open-the-results-in-vc3d): a project on the volume named in `meta.json`, then import `out/sheets` as tifxyz surfaces with a scale of 1. All 245 came in, and VC3D measures the same area (2.58 cm² for the largest, 2.56 here). The 28 sheets of a block of PHerc0343P were imported too, but not looked at.
+The steps are in the [main README](../README.md#open-the-results-in-vc3d): a project on the volume named in `meta.json`, then import `out/sheets` as tifxyz surfaces with a scale of 1. All 245 came in, and VC3D measures the same area (2.58 cm² for the largest, 2.56 here). The 28 sheets of a block of PHerc0343P, on its 2.2 µm scan, came in too: each is drawn from the papyrus, and the line of the largest follows its layer on both slices.
 Press *New* for the UUID namespace at every import: the names `s00000`, `s00001` ... come back in every run. Sheets written before 25 December 2026 are refused; the same command on the same folder writes them again in seconds, if its `work` folder is still there (`--clean` removes it; then it solves again).
 
 ## Limits
