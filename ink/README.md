@@ -55,7 +55,7 @@ Agreement with the published ink labels, on supervised points only. Settings and
 | PHercParis4 20231106155351 | yes | 1.4 | 0.32 | 0.976 | 0.952 |
 | PHercParis4 20231012184424 * | yes | 2.4 | 0.18 | 0.968 | 0.932 |
 
-Mean AUC 0.836 on the 6 pages of scrolls the model has not seen, 0.925 on the 9 others. * drawn at random by a reviewer after the settings were frozen; the other pages are the windows with most labelled area. No page that was read is left out.
+Mean AUC 0.836 on the 6 pages of scrolls the model has not seen, 0.925 on the 9 others. * drawn at random after the settings were frozen, by a second AI agent that reviewed the tool; the other pages are the windows with most labelled area. No page that was read is left out.
 
 How to read this table:
 

@@ -52,7 +52,7 @@ the 95% interval when whole reference pieces are drawn again.
   cannot claim to beat it. PHercParis4 has hand-traced fibres too, 7,378 points in 16640 to 17024, also used by the fit: 42.9% before, 43.8% snap, 49.2% restack (+6.3, -2.2 to 13.9).
 - The prediction is the ceiling: it covers 97% of the reference points on PHercParis4 (16640), 65% on PHerc0814 and 62% on PHerc0841.
 - The slices of the first rows of PHercParis4, PHerc0814 and PHerc0841 were drawn before scoring. PHerc0814 was drawn three times, because we changed options after scoring the first two bands. Options have not changed since;
-  the bands marked * were drawn by an independent reviewer who scored them with a ruler of their own. Every row here is a band solved alone.
+  the bands marked * were drawn in a separate review, by a second AI agent that had not written the tool and scored them with a ruler of its own (nobody outside this project has checked them). Every row here is a band solved alone.
 
 ### What it costs: points that were right
 

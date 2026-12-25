@@ -65,7 +65,7 @@ Every x and y of the slices given, sheets of 0.1 cm² or more. Purity is given t
 | PHerc0826, 8064 to 10368 | yes, by eye | 353 cm² in 1232 | none | 2.9 cm² | no reference | - | - |
 | PHerc0813, 12096 to 13248 | yes, by eye | 317 cm² in 1094 | 14 cm² in 3 | 5.7 cm² | no reference | - | - |
 
-The first PHerc0139 row is the **best case**: the program was tuned on it. The other two slabs of that scroll were chosen by a reviewer and by lot after the program was finished, and they are clearly worse: about 91 % purity instead of
+The first PHerc0139 row is the **best case**: the program was tuned on it. The other two slabs of that scroll were chosen after the program was finished, one by a second AI agent that reviewed it and one by lot, and they are clearly worse: about 91 % purity instead of
 96 %, more than half of the judged sheets mixed instead of 39 %, and far less area in sheets of 4 cm² or more. Of the largest sheet of the last slab (12.3 cm²) only 0.6 cm² could be judged, and less than half of that lies on one winding.
 A sheet counts as mixed when 5 % of its judged area is on another winding. Half of the mixed sheets have about 80 % or more of it on one winding; in the three slabs, one in four to one in seven has less than 60 %.
 

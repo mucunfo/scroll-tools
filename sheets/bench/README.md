@@ -65,7 +65,7 @@ Purity, mixed patches of judged patches, share of the trusted reference covered,
 
 ### Four more blocks
 
-The main draw left out three scrolls that have published meshes on the m7 prediction, and no measured block holds the axis of its scroll. A reviewer of this program drew one block in each of the three, and one PHercParis4 block with the axis inside
+The main draw left out three scrolls that have published meshes on the m7 prediction, and no measured block holds the axis of its scroll. A review of this program, by a second AI agent, drew one block in each of the three, and one PHercParis4 block with the axis inside
 (`draw_extra.py`, seed 20261225, always the first of the draw), after the program was finished. They do not enter the means above. Only the best rival ran on them.
 
 | | area, repeats counted once | purity: mean, worst block | mixed patches | area judged | off the layer | reference covered: mean, worst block | processor time | area per processor hour | memory |
@@ -141,7 +141,7 @@ wrap to wrap, every sheet has its own, and while a sheet stays on one winding th
 | PHerc0139, 7488 to 8640 | 477 cm² | 55.7 cm² | 90.7 %, 57 of 115 | 82.6 cm² | 83.0 %, 93 of 131 | 89.7 %, 4 of 8 | 16 % | 58 %, 46 % |
 | PHerc0343P, the whole scan | 94 cm² | 15.3 cm² | 97.7 %, 6 of 37 | 17.0 cm² | 96.4 %, 7 of 38 | - | 14 % | 59 %, 55 % |
 
-The three PHerc0139 slabs have 34 to 37 published windings. The first one is the tuning slab. The second was chosen by a reviewer. The third was drawn by lot (`numpy.random.default_rng(20261226)`) from the slabs of 1152 slices with 40 cm² or more of published windings that touch
+The three PHerc0139 slabs have 34 to 37 published windings. The first one is the tuning slab. The second was chosen by the reviewing agent. The third was drawn by lot (`numpy.random.default_rng(20261226)`) from the slabs of 1152 slices with 40 cm² or more of published windings that touch
 neither the held-out slices nor the other two slabs; only two such slabs were left. Both were run once, with the finished program. **The unseen slabs are clearly worse than the tuning slab.**
 
 - The reference is part of the problem: 17 % of its points in the tuning slab, 8 % in the second and 17 % in the third contradict each other or their neighbours. *Trusted* leaves those out, and everything within 16 voxels of them or with another winding within 8. So the trusted column is the kinder one, and it says nothing about pressed places.
@@ -215,7 +215,7 @@ use. Seeds placed by a person, as the tool is meant to be used, were not tried.
 
 ## Correction of 24 December 2026
 
-A reviewer found that `reference.py` used a wrong axis for PHerc0139. The published axis belongs to the 2.399 µm scan, and the program only scaled it to the 9.362 µm scan of the prediction. The two scans are turned by about
+The reviewing agent found that `reference.py` used a wrong axis for PHerc0139. The published axis belongs to the 2.399 µm scan, and the program only scaled it to the 9.362 µm scan of the prediction. The two scans are turned by about
 180 degrees against each other and shifted along z, so the axis was 727 to 1,181 voxels (7 to 11 mm) off. It is now carried over with a wrap that is published in both scans (`between_volumes`, off by 2.5 voxels in the median, held-out
 slices left out).
 
@@ -227,7 +227,7 @@ slices left out).
   published before; its axis is outside the block, so the reason for the rule (one layer meeting itself after a full turn) does not arise. The draw itself also used the wrong axis to refuse candidates, so with the right one it might have come out differently.
 
 The slabs and the two whole scans were run a few hours before the last change of the test for the core. We checked that the final program takes the same decision (the core is inside; outside for the fragment PHerc0343P),
-and on the tuning slab that it gives the same winding numbers to the byte. The slab 1728 to 2880 was run by the reviewer with an earlier version, and its work files were gone, so it was not checked.
+and on the tuning slab that it gives the same winding numbers to the byte. The slab 1728 to 2880 was run by the reviewing agent with an earlier version, and its work files were gone, so it was not checked.
 
 The same changes are listed in section 8 of [PROTOCOL.md](PROTOCOL.md). The two columns *area judged* and *off the layer* and the four extra blocks were added on the same day.
 
