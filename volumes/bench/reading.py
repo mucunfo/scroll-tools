@@ -21,6 +21,7 @@ import accuracy
 import labels
 import move as mover
 from transform import Transform
+from vol import Store
 
 SCROLL = 'PHerc1447'
 BUCKET = 'https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/'
@@ -33,6 +34,19 @@ def matrix_only(t):
         M = np.array(json.load(f)['transformation_matrix'])[::-1][:, [2, 1, 0, 3]]
     back = np.linalg.inv(M[:, :3])
     return lambda q: (np.asarray(q, float) - M[:, 3]) @ back.T
+
+
+def keep(url, folder, names):
+    """Copies files of a web folder once, so that the four readings do not ask for them again. -> the local folder"""
+    store = Store(url)
+    os.makedirs(folder, exist_ok=True)
+    for name in names:
+        if not os.path.isfile(f'{folder}/{name}'):
+            data = store(name)
+            with open(f'{folder}/{name}.part', 'wb') as f:
+                f.write(data)
+            os.replace(f'{folder}/{name}.part', f'{folder}/{name}')
+    return folder
 
 
 def histogram(value, ink, square):
@@ -62,6 +76,9 @@ def main():
     rng, base = np.random.default_rng(0), o.out
     draws, plain = {k: [] for k in ways}, {k: [] for k in ways}
     for window in [w for w in labels.windows() if w['scroll'] == SCROLL]:
+        segment = window['mesh'].split('/')[-2]
+        window['mesh'] = keep(window['mesh'], f'{base}/published/{segment}/tifxyz', ('x.tif', 'y.tif', 'z.tif', 'meta.json'))
+        window['labels'] = keep(window['labels'], f'{base}/published/{segment}/labels', ('inklabels.png', 'mask.png'))
         points, ink, _ = labels.labelled_points(window)
         values, places = {}, {}
         for way, change in ways.items():
@@ -70,7 +87,6 @@ def main():
             if way != 'old volume':
                 here['volume'] = new
             if change is not same:
-                segment = window['mesh'].split('/')[-2]
                 here['mesh'] = f'{o.out}/{segment}.tifxyz'
                 if not os.path.isfile(here['mesh'] + '/meta.json'):
                     mover.sheet(window['mesh'], here['mesh'], change, f'for {way}')

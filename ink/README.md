@@ -33,6 +33,23 @@ Scans of 7.9 to 9.6 um per voxel work directly. For a 2.4 um scan use `--level 2
 
 *PHercParis4, 20231106155351, `--rows`.*
 
+## The new reconstructions of December 2026
+
+`VOLUME` can also be one of the compressed `...vcd3d.zarr` volumes, the only format in which the new reconstructions of ten Grand Prize scrolls exist; they need one more package, `pip install "vc-delta3d>=0.3.2"`. The published meshes do not fit those volumes as they are: along the scroll they are off by up to 73 voxels. [`volumes/`](../volumes) moves them, both ways:
+
+```bash
+python ../volumes/move.py PHerc1447 old-to-new SHEET.tifxyz MOVED.tifxyz      # then: python ink.py read MOVED.tifxyz NEW_VOLUME.vcd3d.zarr ...
+```
+
+Error at places that took no part in the fit, in voxels (8.64 or 9.362 um):
+
+| PHerc | 0125 | 0191 | 0211 | 0257 | 0268 | 0358 | 0813 | 1203 | 1218 | 1447 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| median | 0.14 | 0.23 | 0.16 | 0.11 | 0.35 | 0.27 | 0.11 | 0.15 | 0.27 | 0.25 |
+| worst | 1.49 | 1.96 | 2.48 | 0.51 | 1.03 | 1.60 | 0.51 | 0.71 | 0.97 | 0.80 |
+
+The worst places, the limits and the z where the highest third of each scroll begins in the new volume are in [its README](../volumes/README.md).
+
 ## Does it read what is written?
 
 Agreement with the published ink labels, on supervised points only. Settings and model were chosen on three *other* pages (one each of PHercParis4, PHerc0841 and PHerc0139), then frozen.

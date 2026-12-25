@@ -31,6 +31,8 @@ held to the instructions of a laptop processor (AVX2) it takes about 15 seconds 
 | 3. Is the sheet exactly on the written face? (optional) | a sheet and the scan | the sheet, moved onto the face, with holes where there is none | [`sheets/snap/`](sheets/snap) |
 | 4. What is written on it? | a sheet and the scan | a flat ink map with a scale bar | **[`ink/`](ink)** |
 
+**New volumes, December 2026.** Ten Grand Prize scrolls have new reconstructions, published only in a compressed format and in slightly different coordinates. All the tools read them, and **[`volumes/`](volumes)** moves any sheet between the first volume of a scroll and the new one, with a median error of 0.11 to 0.35 voxels: `python volumes/move.py PHerc1447 old-to-new SHEET.tifxyz OUT.tifxyz`.
+
 Sheets are `tifxyz` folders and scans are OME-Zarr, the formats of VC3D and of the official tools, so each tool also works alone. Scans and predictions are read straight from the open data bucket, only the parts that are needed.
 
 ### `sheets/`: a surface prediction, separated into sheets
