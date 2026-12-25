@@ -86,7 +86,7 @@ The main draw left out three scrolls that have published meshes on the m7 predic
 | 0841-1 | 88.7 %, 8/13, 50 %, 39.2 | 99.5 %, 1/15, 34 %, 20.7 |
 | P4-axis | 99.3 %, 4/45, 93 %, 46.3 | 98.9 %, 5/54, 53 %, 20.3 |
 
-`python table.py sheets tracks_dense --role extra --md` (and `--per-block`). The reference is thin here: 3.0 cm² of ours judged in 0009B-1, 3.5 in 0800-1, 1.1 in 0841-1 and 9.7 in P4-axis. sheets ran with 1 thread here. **On PHerc0841 sheets is clearly worse than the track graph.** Purity 88.7 % with 8 of 13 judged sheets mixed, against 99.5 % and 1 of 15 for the track graph (only 1.1 cm² of ours could be judged), and the last change made it worse. In the other three blocks it covers more (66 against 52 %, 93 against 60 %, 93 against 53 %) at about the same purity or better.
+`python table.py sheets tracks_dense --role extra --md` (and `--per-block`). The reference is thin here: 3.0 cm² of ours judged in 0009B-1, 3.5 in 0800-1, 1.1 in 0841-1 and 9.7 in P4-axis. sheets ran with 1 thread here. **On PHerc0841 sheets is clearly worse than the track graph.** Purity 88.7 % with 8 of 13 judged sheets mixed, against 99.5 % and 1 of 15 for the track graph (only 1.1 cm² of ours could be judged), and the last change made it worse. We looked for a sign that would tell such a place in advance and found none: 40 % of its published papyrus has another winding within 8 voxels, but in 0139-2 it is 39 %, and there sheets is the purer one (98.1 against 90.8 %). In the other three blocks it covers more (66 against 52 %, 93 against 60 %, 93 against 53 %) at about the same purity or better.
 In P4-axis the core is inside the block, but the program takes it to be outside: its sheets are good there, its `handedness` is empty.
 
 ### With the published axis

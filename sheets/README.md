@@ -46,7 +46,7 @@ The program was changed on 25 December 2026 so that it throws away less good pap
 
 - **Purity is a draw with the track graph**, and larger sheets are less pure: in patches of 0.5 cm² or more it is 95.3 % on average, and 25 of 72 are mixed.
 - It covers more than both rivals on every one of the nine blocks and on 13 of the 14; on the other one it covers less than both.
-- **On PHerc0841 it fails:** 8 of 13 judged sheets are mixed (6 of 11 before the last change), against 1 of 15 for the track graph.
+- **On PHerc0841 it fails:** 8 of 13 judged sheets are mixed (6 of 11 before the last change), against 1 of 15 for the track graph. We found no sign that tells such a place in advance ([numbers](bench/README.md#four-more-blocks)).
 - **Next to [ATLAS-30K](bench/README.md#atlas-30k)**, on four other blocks: its published patches are purer (99.1 % against 93.4 %) and cover less (23 % against 84 %). Both together cover 85 %. It is the better set to train on; sheets fills the papyrus between its patches, in larger pieces.
 
 Every block, the rivals' settings, one [correction](bench/README.md#correction-of-24-december-2026) and the command behind each table: [bench/](bench/README.md).
