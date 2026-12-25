@@ -6,13 +6,16 @@ one. restack first decides **which turn every piece of papyrus belongs to**, for
 
 ```bash
 pip install numpy scipy numcodecs tifffile imagecodecs      # plus make and g++; the C++ part builds itself on the first run
-python restack.py --fit FIT --pred SURFACE_PREDICTION.zarr --out OUT --z 4480 4864
+python restack.py --fit FIT --pred SURFACE_PREDICTION.zarr --out OUT --work WORK                  # the whole scroll
+python restack.py --fit FIT --pred SURFACE_PREDICTION.zarr --out OUT --work WORK --z 4480 4864    # some slices
 ```
 
 - **In:** a folder of `tifxyz` (one per 360-degree turn, or the whole spiral in one grid plus `--umbilicus`) and the published surface
   prediction (`surface-m7`), from disk, `https://` or `s3://`.
-- **Out:** the same `tifxyz` layout, repaired; a confidence map; a map and a table of what changed turn.
-- CPU only, two threads, 1.1 GB of memory on PHerc0814, 1.5 GB on PHerc0841, 3.4 GB on the much larger PHercParis4 on the bands below. No training, no annotation. After a stop, `--work DIR` goes on from the finished blocks.
+- **Out:** the same `tifxyz` layout, repaired; how stable each decision was; a map and a table of what changed turn.
+- CPU only, two threads. No training, no annotation. With `--work DIR` a stopped run goes on from the finished blocks and bands.
+- **Cost, measured on a shared 4-core machine:** PHerc0814, 384 slices: 12 minutes from nothing, downloads included, 1.7 GB of memory. PHercParis4, 384 slices with its 113,825 columns: 30 minutes once the blocks are read, 3.1 GB. Peak memory depends on the
+  cross-section, not on the height. `--work` takes 0.1 GB of disk per band on PHerc0814 and about 0.7 GB on PHercParis4; without it the same space is used inside `--out` until the run ends.
 
 ![PHercParis4, before and after](docs/PHercParis4.png)
 
@@ -21,95 +24,136 @@ patches and broken fibres of the fit are places where it leaves its sheet; the p
 
 ## Results
 
-Three scrolls, one band of 384 slices (3.6 mm) of the full cross-section each, options frozen before scoring. The ruler is hard: a point of
-a published segment counts only if the mesh passes within 3 voxels (29 µm) of it **on the one turn its whole segment follows**; every point
-stays in the denominator. *Chance* is the same score after pushing each segment 0 to 40 voxels away.
+The ruler is hard: a point of the reference counts only if the mesh passes within 3 voxels (29 µm) of it **on the one turn its whole piece
+follows**; every point stays in the denominator. *Chance* is the same score after pushing each piece 0 to 40 voxels away. *Gain* is against the fit, with
+the 95% interval when whole reference pieces are drawn again.
 
-| scroll (slices) | | on its own turn | chance | on any turn | right before, still right | turns closer than 3 voxels |
-|---|---|---|---|---|---|---|
-| PHercParis4 (16640 to 17024) | spiral fit as published | 71.4% | 27.0% | 71.7% | | 7.0% |
-| | snap | 80.1% | 26.1% | 81.4% | 97.3% | 12.4% |
-| | snap + unstack | 80.0% | 26.4% | 81.6% | 97.2% | 6.8% |
-| | restack `--mode local` | 86.2% | 27.3% | 87.2% | 94.9% | 6.2% |
-| | **restack** | **86.0%** | 27.3% | 87.2% | 94.5% | 7.4% |
-| PHerc0814 (4480 to 4864) | spiral fit as published | 13.3% | 8.4% | 24.3% | | 0.2% |
-| | snap | 19.2% | 8.2% | 34.4% | 93.6% | 3.2% |
-| | snap + unstack | 19.0% | 8.3% | 34.4% | 95.1% | 0.2% |
-| | restack `--mode local` | 22.6% | 9.0% | 38.0% | 79.0% | 0.5% |
-| | **restack** | **27.9%** | 10.8% | 37.5% | 76.0% | 1.0% |
-| PHerc0841 (13824 to 14208) | spiral fit as published | 13.4% | 10.9% | 43.4% | | 0.0% |
-| | snap | 14.5% | 11.1% | 46.4% | 76.0% | 3.3% |
-| | snap + unstack | 14.7% | 11.1% | 47.3% | 78.6% | 0.0% |
-| | restack `--mode local` | 18.2% | 13.0% | 46.2% | 28.7% | 0.7% |
-| | **restack** | **24.4%** | 15.2% | 48.5% | 33.1% | 0.5% |
+| scroll | slices | reference | spiral fit | snap | snap + unstack | restack `--mode local` | **restack** | gain of restack | chance, fit / restack | right before, still right: snap / local / restack |
+|---|---|---|---|---|---|---|---|---|---|---|
+| PHercParis4 | 16640 to 17024 | patches | 75.0% | 82.4% | 82.2% | 86.4% | **86.3%** | +11.3 (8.9 to 13.8) | 26% / 26% | 97% / 94% / 94% |
+| PHercParis4 | 5056 to 5248 * | patches | 63.8% | 75.8% | 74.5% | 83.9% | **81.6%** | +17.8 (11.9 to 24.0) | 33% / 32% | 92% / 89% / 85% |
+| PHerc0814 | 4480 to 4864 | segments | 13.7% | 20.1% | 20.0% | 22.7% | **28.2%** | +14.6 (10.1 to 19.6) | 8% / 11% | 92% / 81% / 76% |
+| PHerc0814 | 1984 to 2368 * | segments | 13.8% | 23.3% | 23.1% | 29.8% | **32.8%** | +18.9 (16.2 to 21.7) | 10% / 12% | 94% / 83% / 79% |
+| PHerc0841 | 13824 to 14208 | segments | 13.3% | 14.3% | 14.5% | 18.2% | **24.1%** | +10.9 (10.1 to 11.6) | 11% / 17% | 76% / 28% / 32% |
+| PHerc1451 | 1122 to 1506 * | hand fibres | 31.4% | 27.4% | 27.6% | 23.8% | **27.3%** | -4.1 (-14.9 to 6.9) | 15% / 22% | 77% / 48% / 50% |
+| PHerc1451 | 2688 to 3072 | hand fibres | 31.8% | 32.0% | 31.9% | 35.2% | **36.9%** | +5.0 (-0.6 to 10.6) | 20% / 24% | 75% / 56% / 53% |
+| PHerc1451 | 5952 to 6336 | hand fibres | 27.9% | 32.1% | 32.0% | 32.7% | **32.4%** | +4.6 (1.4 to 7.2) | 21% / 20% | 77% / 64% / 39% |
 
-- Fits: PHercParis4 is the published `spiral-output-generation-19`; PHerc0814 (`b1`) and PHerc0841 are the full-winding meshes of
-  [GreenTomato5](https://huggingface.co/datasets/GreenTomato5/herculaneum-winding-meshes).
-- Reference points: 945,332 points in 1,655 pieces of the verified patches (PHercParis4); 49,461 points in 54 pieces of 19 published segments (PHerc0814); 13,983 points in 3 published segments (PHerc0841, so read that row with care). On PHercParis4 the verified patches were also an input of the fit, so its "before" is flattered.
+- **Fits.** PHercParis4 is the published `spiral-output-generation-19`; the others are the full-winding meshes of
+  [GreenTomato5](https://huggingface.co/datasets/GreenTomato5/herculaneum-winding-meshes) (PHerc0814 is `b1`).
+- **References, and how far to trust them.** *PHercParis4*: verified patches; they were also an input of the fit, so its "before" is flattered.
+  *PHerc0814*: published segments, 17 of the 19 grown automatically (`auto_grown`) and one traced automatically (`auto_trace`), so this row measures agreement with another machine, not with people; a few of them disagree even about the direction of the spiral.
+  *PHerc0841*: 3 published segments, so read that row with care.
+  *PHerc1451*: fibres traced by hand, the only reference here made by people and not used by the fit as far as we know. A hand-traced line wanders around its sheet: only
+  51% and 64% (two bands checked) of its points lie within 3 voxels of *any* predicted sheet, and that is the ceiling of its rows. We registered the two scans of this scroll for the purpose (`examples/fetch_1451.py`, residual 5 µm).
 - *snap*: every node alone to the nearest predicted sheet, 16 voxels at most, 5 x 5 median. *snap + unstack*: then turns that landed on one
   sheet are pushed apart (our reading of the usual stacking repair). Both in `bench/rivals.py`.
-- Resampling the reference pieces, the gain over *snap* is 5.9 points on PHercParis4 (95% interval 3.9 to 8.2) and 8.7 on PHerc0814 (5.3 to 12.7).
-- The prediction is the ceiling. It covers 97% of the reference points on PHercParis4, 65% on PHerc0814 and 62% on PHerc0841.
-- PHerc0814 was drawn three times, because we changed options after scoring the first two bands. Those two, with the options of their time:
-  21.6% -> 58.2% (slices 3712 to 4096) and 21.2% -> 36.3% (1408 to 1792). The table shows the last draw, the one with the lowest score of the three.
-- With `--refine 2` (twice the nodes in each direction) the PHerc0814 row goes from 13.7% to 29.2%.
+- **Against the snap.** restack is ahead on seven of the eight rows. In the eighth, PHerc1451 1122 to 1506, every method ends up behind the untouched fit. On the hand-traced fibres (the three rows of PHerc1451 together, 26,233 points) the fit scores 29.6%, the snap 31.7% and restack 33.8%: +4.2 over the fit (1.0 to 6.9), +2.0 over the snap (-0.2 to 4.9), so there we
+  cannot claim to beat it. PHercParis4 has hand-traced fibres too, 7,378 points in 16640 to 17024, also used by the fit: 42.9% before, 43.8% snap, 49.2% restack (+6.3, -2.2 to 13.9).
+- The prediction is the ceiling: it covers 97% of the reference points on PHercParis4 (16640), 65% on PHerc0814 and 62% on PHerc0841.
+- The slices of the first rows of PHercParis4, PHerc0814 and PHerc0841 were drawn before scoring. PHerc0814 was drawn three times, because we changed options after scoring the first two bands. Options have not changed since;
+  the bands marked * were drawn by an independent reviewer who scored them with a ruler of their own. Every row here is a band solved alone.
 
-![PHerc0814, before and after](docs/PHerc0814.png)
+### What it costs: points that were right
 
-*PHerc0814, also the median window. The left part of the turn is repaired, by the snap too; on the right restack brought in a dark patch the fit did not have.*
+Some points that were right end up wrong. How many depends on the slices: **6% to 15% on PHercParis4**, a fifth to two thirds on the poor fits (last column above).
+The loss is not even. By distance from the axis, in quarters of the reference points:
 
-## When not to use it
+| scroll (slices) | distance from the axis | spiral fit | snap | restack `--mode local` | restack | right before, still right: local / restack |
+|---|---|---|---|---|---|---|
+| PHercParis4 (5056 to 5248) | 0.5 to 6.6 mm | 80.9% | 82.1% | 84.2% | 76.4% | 89% / 81% |
+|  | 6.6 to 11.1 mm | 67.0% | 76.9% | 85.8% | 84.9% | 90% / 87% |
+|  | 11.1 to 17.8 mm | 66.1% | 75.1% | 78.9% | 78.7% | 87% / 85% |
+|  | 17.8 to 30.8 mm | 41.1% | 69.3% | 86.6% | 86.2% | 90% / 90% |
+| PHercParis4 (16640 to 17024) | 0.5 to 8.9 mm | 95.2% | 95.8% | 95.8% | 95.7% | 98% / 98% |
+|  | 8.9 to 13.9 mm | 80.8% | 87.0% | 91.2% | 91.0% | 96% / 95% |
+|  | 13.9 to 21.4 mm | 55.5% | 69.6% | 77.0% | 76.8% | 91% / 90% |
+|  | 21.4 to 30.8 mm | 68.5% | 77.4% | 81.5% | 81.7% | 90% / 90% |
+| PHerc0814 (4480 to 4864) | 0.0 to 6.2 mm | 9.3% | 19.4% | 21.3% | 24.7% | 71% / 63% |
+|  | 6.2 to 7.5 mm | 8.8% | 15.3% | 18.7% | 20.8% | 86% / 72% |
+|  | 7.5 to 9.0 mm | 20.7% | 24.9% | 29.7% | 35.5% | 89% / 79% |
+|  | 9.0 to 15.7 mm | 15.9% | 20.9% | 20.9% | 31.8% | 74% / 81% |
 
-- **The fit is no better than chance to begin with.** On PHerc0841 the fit scores 13.4% and chance is 10.9%. restack brings it to 24.4%, still
-  mostly wrong, and only 33% of the points that were right stay right. All three reference segments ended on another turn than before. Most of
-  those points were right by accident: only 4% of the segment points lie in places where the fit really follows the sheet, and a segment pushed to a
-  wrong place keeps 28% in the same way. A scroll like this needs a new fit, not a repair.
-  Without reference segments, read the first lines of the log: on PHercParis4 the fit rides on 38% of the papyrus and keeps one number along 87% of the long pieces;
-  on the two poor fits it was 19 to 22% and 62 to 70%.
-- **You trust the fit and cannot lose any of it.** Even on PHercParis4 5% of the points that were right are lost (snap: 3%).
-- **Something is tied to the turn numbers** (annotations, ink labels per winding). restack changes them; `turn_shift.tif` and `changes.csv` say where.
-- **`--mode local` is not a safe mode.** It changes a turn by one at most and holds places in step with the papyrus, but it keeps no more of what
-  was right (95%, 79% and 29%, against 95%, 76% and 33%) and gains less on the two poor fits. On a good fit it is the better
-  choice: on PHercParis4 it scores the same and renumbers 10% of the mesh instead of 26%. What it cannot do is protect a poor fit. Only `--skip-z` leaves slices as they were.
+On PHercParis4 5056 the innermost quarter gets worse, from 80.9% to 76.4%. `--mode local` avoids that (84.2%).
 
-## What it does not solve: one numbering for the whole scroll
+### Stability is not the chance of being right
 
-We wanted 95% agreement between solves that share only part of the papyrus. We did not get there.
+`stability.tif` says how often a turn number came back when the solve was repeated with half of the evidence. On a good fit a stable place is usually right. On a poor one it is not:
+
+| stability (0 to 1) | PHercParis4 (16640) | PHercParis4 (5056) | PHerc0814 (4480) | PHerc0814 (1984) | PHerc0841 |
+|---|---|---|---|---|---|
+| 0.00 to 0.20 | 87% right (6% of the points) | 53% right (5% of the points) | 2% right (11% of the points) | 2% right (15% of the points) | 25% right (3% of the points) |
+| 0.20 to 0.50 | 58% right (2% of the points) | 67% right (12% of the points) | 11% right (7% of the points) | 20% right (12% of the points) | 27% right (12% of the points) |
+| 0.50 to 0.80 | 64% right (3% of the points) | 57% right (5% of the points) | 28% right (9% of the points) | 36% right (5% of the points) | 5% right (2% of the points) |
+| 0.80 to 0.95 | 51% right (3% of the points) | 64% right (3% of the points) | 23% right (4% of the points) | 23% right (3% of the points) | 14% right (4% of the points) |
+| 0.95 to 1.00 | 89% right (86% of the points) | 88% right (74% of the points) | 34% right (69% of the points) | 42% right (65% of the points) | 25% right (79% of the points) |
+
+We looked for a rule that would turn this into a real confidence, or tell the tool where to leave the fit alone, and did not find one that holds on both scrolls. Among points whose turn number changed, the *old* number was right for 92% and the new one for 67%
+in one band of PHercParis4; on PHerc0814 it was 34% and 74%, and nothing we can measure without a reference told the two cases apart. Asking for stronger evidence before a region may change turn made no difference at any threshold;
+sending unstable pieces back to the fit gained 1.4 points on PHercParis4 and lost 1.9 on PHerc0814.
+
+## A whole scroll
+
+PHerc0814 from end to end: slices 896 to 5496, 17 bands, 82 turns in one run, 1.8 GB of memory. The solves and the mesh took 71 minutes; reading and cutting the blocks had been done by an earlier run (3.2 hours in all, on a shared machine).
+Against every published segment, 1,305,620 points, scored in windows of 256 slices:
+
+| | spiral fit | snap | restack `--mode local` | restack |
+|---|---|---|---|---|
+| on its own turn | 20.6% | 33.9% | 42.3% | **46.3%** |
+| right before, still right | | 91% | 80% | 74% |
+
+restack is ahead of the fit in 16 of the 17 bands and of the snap in 15. The two lowest and the three highest windows stay poor (1% to 27%): there the prediction itself covers little of the reference. The reference is the automatic one described above, and
+we chose how bands hand over to each other by looking at this same scroll, so take the last column as a tuned result, not as a blind one. The rows of the first table are solved without any hand-over.
+
+The hand-over matters. Alone, neighbouring bands agree on 54% of the papyrus they share, and the mesh would tear. Our first version carried the numbers of each band firmly into the next one: that agreed, but mistakes climbed with the numbers, and the same scroll scored 41.7%
+(17.6% instead of 25.7% at 4480 to 4864). Going up, down and up with a growing pull gives 98% agreement and keeps most of the quality. At the 16 seams 2.7% of the shared mesh still lies on two different sheets and is marked; 1.7% of the mesh edges jump there, against 1.8% elsewhere and 1.0% in the input.
+
+What this does **not** give is a numbering to be trusted over a whole scroll. Solves that share only part of the papyrus should agree on its numbers; we wanted 95% and got:
 
 | same number given to the same papyrus | PHercParis4 | PHerc0814 |
 |---|---|---|
 | neighbouring crops of 448 voxels, each solved alone (mean of 11 and 12 pairs) | 77% | 72% |
 | lower and upper part of one band | 88% | 59% |
 | two sectors of 234 degrees | 97% | 75% |
-| next band, solved alone / with the numbers handed over by the band below | not measured | 35% / 59% |
 
-So the tool improves where each turn lies inside a band. It does **not** give a numbering you can follow over a whole scroll, and on a poor fit the numbers
-drift from band to band. On PHercParis4 the published relative-winding notes in the band agree with 96.8% of 685 pairs before and 100% after.
+On PHercParis4 the published relative-winding notes in the band 16640 to 17024 agree with 96.8% of 685 pairs before and 100% after.
+
+## Before you run it
+
+- **Which way does the spiral turn?** `--hand 1` if the angle atan2(y, x) grows while you follow a sheet away from the centre, `--hand -1` if it shrinks. The tool reads it from the fit when it can (a real spiral says so) and stops when it cannot:
+  the GreenTomato5 turns are closed rings. PHerc0814 is -1 (96% of 20,482 pairs on published segments that go round more than once, `bench/hand.py`), PHerc1451 and PHercParis4 are +1. For PHerc0841 nothing we have decides it; the row above uses -1; with +1 it scores 24.0% instead of 24.1%, so the choice does not carry the result.
+- **A fit no better than chance needs a new fit, not a repair.** On PHerc0841 the fit scores 13.3% where chance gives 10.6%; restack brings it to 24.1%, which is still not a mesh to read from. Without reference segments, read the first lines of the log: on PHercParis4 (16640) the fit rides on 38% of the papyrus and keeps one number along 87% of the long pieces;
+  on the two poor fits it was 19 to 22% and 62 to 70%.
+- **On a good fit try `--mode local`.** It changes a turn by one at most and holds places in step with the papyrus. On PHercParis4 it is as good or better than the full solve (86.4% against 86.3%, and 83.9% against 81.6%) and loses fewer points that were right. On the poor fits, where places are several turns off, it repairs less.
+- **Something is tied to the turn numbers** (annotations, ink labels per winding)? restack changes them; `turn_shift.tif` and `changes.csv` say where. Only `--skip-z` leaves slices as they were.
+- It moves mesh that exists. Where the fit has a hole, the hole stays: on PHerc0814 a third of the papyrus that got its right number has no mesh of that turn next to it.
+
+![PHerc0814, before and after](docs/PHerc0814.png)
+
+*PHerc0814, a poor fit, same choice of window (median gain, 19 windows) and of turn. The repair is partial: turns still pinch together, and one jumps (red, top).*
 
 ## Try it
 
 ```bash
-bash examples/run_0814.sh        # downloads the fit, the reference and the prediction; repairs the PHerc0814 band above; prints the score before and after
+bash examples/run_0814.sh        # PHerc0814, slices 4480 to 4864: download, repair, score before and after
+bash examples/run_paris4.sh      # PHercParis4, the first rows of the table, with both rivals (0.9 GB of downloads)
+bash examples/run_1451.sh        # PHerc1451 against hand-traced fibres, three bands
 ```
 
-It took 13 minutes on two threads of a busy machine (about 500 processor seconds) and 1.1 GB of memory, after the download. It ends with 13.3% before and 27.7%
-after; the table (13.3% and 27.9%) was made with the development version of the ruler, which also drops sharply creased nodes of the reference.
-
-A one-grid fit works the same way: the command run on 96 slices of PHercParis4 (16640 to 16736, those rows cut out of the published grid) took 8 minutes and 2.2 GB, went from
-71.9% to 84.4%, and left every node outside the band exactly where it was. A whole scroll in one go has not been run.
+The first one took 12.5 minutes from a clean clone, with 1.65 GB of memory at the peak, and prints 13.7% for the fit and 28.2% for the repaired mesh. We timed only the solves of the other two: 30 minutes for PHercParis4, 11 minutes for each of the three bands of PHerc1451.
 
 ## Output
 
 | file | what it holds |
 |---|---|
 | `x.tif y.tif z.tif meta.json` | the repaired mesh, same layout as the input, with more nodes when the step is above 16 voxels (`--refine N` sets it, `--refine 1` keeps the input grid) |
-| `confidence.tif` | 0 no mesh; 1 to 255: how often the turn number came back in four re-solves, where the mesh lies on papyrus; at most half where it was interpolated; 38 (0.15) where no papyrus of that turn was found |
+| `stability.tif` | 0 no mesh; 1 to 255: how often the turn number came back in four re-solves, where the mesh lies on papyrus; at most half where it was interpolated; 38 where no papyrus of that turn was found; 1 where two bands disagree. Not a probability, see above |
 | `turn_shift.tif` | how many turns away from the input fit the node now lies; 0 = same turn |
-| `state.tif` | 3 on papyrus, 2 interpolated between papyrus of the same turn, 1 carried along by the turns around it |
-| `changes.csv` | every region that changed turn: turn, by how many, area in cm², confidence, place in the grid and in the volume |
-| `report.json` | time, energy before and after for every band, options |
+| `state.tif` | 3 on papyrus, 2 interpolated between papyrus of the same turn, 1 carried along by the turns around it, 4 between two sheets at a seam |
+| `changes.csv` | every region that changed turn: turn, by how many, area in cm², stability, place in the grid and in the volume |
+| `report.json` | per band: time, energy before and after, how good the fit looked; for the run: seams, share of jumping mesh edges at the seams, elsewhere and in the input, peak memory, options |
 
-`--skip-z A B` leaves slices unread and unchanged. `--scale 0.25` is for a fit in 2.4 µm voxels and a 9.6 µm prediction.
+`--skip-z A B` leaves slices unread and unchanged. `--scale 0.25` is for a fit in 2.4 µm voxels and a 9.6 µm prediction (the axis is then in fit voxels too). `--work` can be shared: blocks are filed under a digest of the mesh, axis, hand, scale and prediction, so another fit never picks them up.
 
 ## How it works
 
@@ -121,10 +165,11 @@ A one-grid fit works the same way: the command run on 96 slices of PHercParis4 (
 3. **Exact solve** (`src/winding.cpp`). The cost is convex in the differences between numbers, so moving the best set of pieces up or down by one turn is one minimum cut, and when no
    cut helps, the answer is the optimum of that cost. A test compares it with every possible assignment on small random problems.
 4. **Moving the mesh.** Each turn moves along its own normals onto the papyrus with its number. Turns keep their order. Where there is no papyrus the mesh follows its neighbours.
-5. **Bands.** A taller range is solved in bands of 384 slices that share 128; a band hands its numbers to the next one through the papyrus both have seen.
+5. **Bands.** A taller range is solved in bands of 384 slices that share 128. Every band is solved alone first; then we go up, down and up again, and neighbours pull harder and harder at each other's numbers on the papyrus both have seen.
+   Over the shared slices the mesh slides from one solution to the other, so it does not tear; where the two still put it on different sheets it is marked (`state` 4).
 
 ## Tests and benchmark
 
-`python -m unittest discover -s tests` checks the solver against brute force, that a good fit is left alone, that wrong turns are renumbered, and that bands agree (invented data, to find defects).
+`python -m unittest discover -s tests` checks the solver against brute force, that a good fit is left alone, that wrong turns are renumbered, that bands agree, that a mistake in one band does not climb into the next, and that wrong input is refused with a reason (invented data, to find defects).
 
-`bench/score.py` is the ruler, `bench/fetch_segments.py` gets the reference, `bench/rivals.py` makes the two rivals, `bench/figure.py` draws the pictures. MIT licence.
+`bench/score.py` is the ruler, `bench/fetch_segments.py` gets published segments, `bench/hand.py` finds which way they wind, `bench/rivals.py` makes the two rivals, `bench/figure.py` draws the pictures. MIT licence.
