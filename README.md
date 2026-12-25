@@ -17,7 +17,7 @@ python3 -m venv venv && . venv/bin/activate && pip install -r requirements.txt
 python demo.py
 ```
 
-The demo cuts a small piece of PHerc0139 into 39 sheets, reads the ink on one of them and writes `out/demo/demo.jpg`. From a clean clone it took 66 seconds on 4 cores of a server with a fast connection, installation and downloads included, and 131 seconds when the same server was busy; with the ink model
+The demo cuts a small piece of PHerc0139 into 39 sheets, reads the ink on one of them and writes `out/demo/demo.jpg`. From a clean clone it took 66 seconds on 4 cores of a server with a fast connection, installation and downloads included, and 131 seconds on a busy one; with the ink model
 held to the instructions of a laptop processor (AVX2) it takes about 15 seconds more. It downloads 0.9 GB in all (packages, prediction, scan and model), so on a line of 100 Mbit/s add a little over a minute. It needs about 2 GB of free memory.
 `python demo.py --wide` makes the picture above, in 100 seconds here and with 0.7 GB more to download.
 
