@@ -220,9 +220,9 @@ python bench/reading.py figure --band PHercParis4:17280 --png reading.jpg
 
 From the folder `restack/`. No graphics card. One band took 2 to 3 hours on a shared machine with 4 cores. Repeated with this command in a fresh clone for PHerc0814, with the numbers and meshes solved again from blocks already cut: each of the five AUC came out within 0.001.
 
-# Third round: the whole scroll, declared on 25 December 2026 before any mesh of it was finished
+# Third round: the whole published fit except slices 10944 to 12672, declared on 25 December 2026 before any mesh of it was finished
 
-The first two rounds read 55 pages of PHercParis4, in 6 bands, each band solved alone. Most of the gain came from one of them. This round asks the same question of **the whole published fit of PHercParis4** (generation 19), repaired in one run with the defaults and `--hand 1`. Written while the solves were running, before a repaired mesh, a score or an ink map of this round existed.
+The first two rounds read 55 pages of PHercParis4, in 6 bands, each band solved alone. Most of the gain came from one of them. This round asks the same question of **the whole published fit of PHercParis4** (generation 19, slices 4004 to 17747) **except slices 10944 to 12672**, repaired in one run with the defaults and `--hand 1`. Written while the solves were running, before a repaired mesh, a score or an ink map of this round existed.
 
 **Held out.** Slices 11000 to 12500 of the fit are not read. The prediction is stored in chunks of 192 slices, so the run leaves out 10944 to 12672 (`--skip-z 10944 12672`): no chunk that touches the held-out slab is downloaded. A reference patch whose box touches the slab is not opened at all.
 
@@ -233,3 +233,5 @@ The first two rounds read 55 pages of PHercParis4, in 6 bands, each band solved 
 **What is counted.** As above: mean over all pages of AUC(`restack`) - AUC(`fit`) with Argus V3, 95% interval with groups drawn again, and with whole bands drawn again; the same against `snap`; pages better, worse, same; every band with an interval of its own; every page. The claim *"reads better"* follows the rule above. Reported apart, because the question is whether the gain comes from one band: the 118 new pages alone, and all pages without band 17280. Rectina M6 is read afterwards if time allows, on all pages or not at all.
 
 **Geometry.** `bench/windows.py`: the ruler of `bench/score.py` in 46 windows, the middle slices of each solved band, against all verified patches outside the slab; per window and in total: share on its own turn for fit, snap and restack, the gain with an interval (patches drawn again; windows drawn again), and the share of right points that stay right. These patches were an input of the fit.
+
+**Fixed beforehand, for the words of the README.** If restack gains less than 5 points of reference points on their own turn over the fit, that number does not go into the headline. If the interval of the mean gain in AUC holds 0, the text does not say that the pages read better.
