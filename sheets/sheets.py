@@ -20,6 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 BLOCK = dict(radius=10, cap=100, small=12, support=2, thick=1.7, parallel=0.75, offset=3.0, reach=44.0)
 SOLVE = dict(spin=0, same=1.0, stack=0.25, mu=1.0, rho=0.6, rounds=200, soft=1.3, power=4.0, conf=0.6, touch=4.0, threads=1, runs=6, sigma=0.5, wave=256, next=0.1, face=1.0, tol=0.01, noise=0.04, doubt=2)
 FLAT = dict(step=10.0, fill=14.0, spread=2.5, cg=400, rounds=4)
+WEAK = 0.001          # below this share of the evidence the handedness is a guess: 0.0011 in the tuning slab of PHerc0139, 0.0001 to 0.0005 in the slab of PHerc0306B
 STACK = np.dtype([('a', '<u4'), ('b', '<u4'), ('up', '<f4'), ('down', '<f4')])
 
 
@@ -92,6 +93,15 @@ def read_axis(f, scale):
     return q[np.argsort(q[:, 0])] * scale
 
 
+def sense(v):
+    """handedness given by hand (1 or -1), or voted by the index.json of other parts of the same scroll, each with the margin that it was sure by"""
+    if v[0] in ('1', '+1', '-1'): return int(v[0])
+    t = 0
+    for f in v: i = load(f); t += (i.get('handedness') or 0) * (i.get('handedness_margin') or 0)
+    if not t: raise SystemExit('--handedness: these runs do not say which way the scroll is wound')
+    return 1 if t > 0 else -1
+
+
 def stage_blocks(vol, work, box, nt, threads):
     """1. blocks -> surfels and atoms"""
     size = nt * TILE; os.makedirs(f'{work}/blocks', exist_ok=True)
@@ -128,7 +138,7 @@ def solution(f):
     return ns, spin, ax, start, wind, conf, rd(STACK, nk)
 
 
-def stage_export(work, out, blocks, box, um, min_cm2, threads, up=1, where=None, axis_from='found'):
+def stage_export(work, out, blocks, box, um, min_cm2, threads, up=1, where=None, axis_from='found', margin=None):
     """4. every sheet laid flat and written as tifxyz"""
     f = f'{work}/solve/solution.bin'; ns, spin, ax, start, wind, conf, stack = solution(f); k2 = (um * 1e-4) ** 2; err = ctypes.create_string_buffer(400); h = LIB.sheets_open('\n'.join(blocks).encode(), f.encode(), err, 400)
     if not h: raise RuntimeError(err.value.decode())
@@ -155,7 +165,7 @@ def stage_export(work, out, blocks, box, um, min_cm2, threads, up=1, where=None,
                         bbox_xyz=[[round(finer(r[k]), 1) for k in ('x0', 'y0', 'z0')], [round(finer(r[k]), 1) for k in ('x1', 'y1', 'z1')]], outside=big(on[i]), inside=big(under[i])))
     for d in os.listdir(f'{out}/sheets'):                            # left by an earlier run with other settings
         if re.fullmatch(r's\d{5}', d) and d not in name.values(): shutil.rmtree(f'{out}/sheets/{d}')
-    save(f'{out}/index.json', dict(voxel_um=um, per_prediction_voxel=up, **(where or {}), axis_zyx=np.round(ax, 1).tolist(), axis_from=axis_from, handedness=None if axis_from == 'outside the box' else spin, sheets=idx), 1)
+    save(f'{out}/index.json', dict(voxel_um=um, per_prediction_voxel=up, **(where or {}), axis_zyx=np.round(ax, 1).tolist(), axis_from=axis_from, handedness=None if axis_from == 'outside the box' else spin, handedness_margin=margin if axis_from != 'outside the box' else None, sheets=idx), 1)
     with open(f'{out}/index.csv', 'w', newline='') as c:
         w = csv.writer(c); w.writerow(['name', 'area_cm2', 'confidence', 'winding', 'rows', 'cols', 'stretch_median', 'z_min', 'z_max', 'next_sheet_outside', 'next_sheet_inside'])
         for r in idx: w.writerow([r['name'], r['area_cm2'], r['confidence'], r['winding'], r['rows'], r['cols'], r['stretch_median'], r['bbox_xyz'][0][2], r['bbox_xyz'][1][2], *(' '.join(e['sheet'] for e in r[k][:3]) for k in ('outside', 'inside'))])
@@ -175,6 +185,7 @@ def main(argv=None):
     for k in 'zyx': p.add_argument(f'--{k}', metavar='FROM:TO', help='part of the volume, in voxels of the prediction (default: all)')
     p.add_argument('--threads', type=int, default=os.cpu_count()); p.add_argument('--um', type=float, help='voxel size of the prediction in micrometres (found by itself for the open data bucket)'); p.add_argument('--level', type=int, default=0, help='zarr level (default 0)')
     p.add_argument('--umbilicus', help='scroll axis: umbilicus.json, or text with z y x per line (default: found from the sheets)'); p.add_argument('--umbilicus-scale', type=float, default=1.0, help='axis coordinates times this = prediction voxels')
+    p.add_argument('--handedness', nargs='+', metavar='SENSE', help='which way the scroll is wound: 1, -1, or the index.json of runs on other parts of the same scroll, which vote (default: found in every run by itself)')
     p.add_argument('--coords', choices=('volume', 'prediction'), default='volume', help='write the sheets in voxels of the CT volume at level 0, as the published segments are (default), or in voxels of the prediction. The same where the prediction was made on level 0')
     p.add_argument('--min-area', type=float, default=0.1, metavar='CM2'); p.add_argument('--step', type=float, default=FLAT['step'], help='grid step of the tifxyz in voxels (default 10)'); p.add_argument('--threshold', type=float, default=0, help='sheet = prediction above this (default 0: the published ones are 0 / 255)')
     p.add_argument('--ct', metavar='ZARR', help='masked CT volume that the prediction was made on. What the prediction shows where the CT is 0, outside the scroll, is dropped (default: found by itself for the open data bucket; "none": keep everything)')
@@ -184,6 +195,7 @@ def main(argv=None):
         k, v = s.split('='); g = next((g for g in (BLOCK, SOLVE, FLAT) if k in g), None)
         if g is None: p.error(f'no parameter {k}')
         g[k] = float(v)
+    if a.handedness: SOLVE['spin'] = float(sense(a.handedness))
     LIB = library(); name, lv, um = source(a.prediction, a.level); ct = None if a.ct == 'none' else a.ct or (f'{a.prediction.split("/representations/")[0]}/volumes/{name}.zarr' if um else None)
     vol = Prediction(a.prediction, a.level, a.threshold, a.cache, papyrus=Papyrus(ct, lv or 0, a.cache and f'{a.cache}/ct') if ct else None); box = [[0, n] for n in vol.shape]
     for k, s in enumerate((a.z, a.y, a.x)):
@@ -203,11 +215,13 @@ def main(argv=None):
     link = stage_links(work, blocks, a.threads); say(f'links done, {time.time() - t0:.0f} s'); sol = f'{work}/solve/solution.bin'
     if not os.path.isfile(sol):
         os.makedirs(f'{work}/solve', exist_ok=True)
-        SOLVE['threads'] = a.threads; info = (ctypes.c_double * 8)(); q = np.ascontiguousarray(axis, np.float64); call(LIB.sheets_solve, '\n'.join(blocks).encode(), '\n'.join(link).encode(), doubles(SOLVE.values()), len(q), q.ctypes.data_as(ctypes.c_void_p), (sol + '.tmp').encode(), None, info); save(f'{work}/solve/axis.json', 'given' if len(axis) else 'outside the box' if info[4] else 'found'); os.replace(sol + '.tmp', sol)
+        SOLVE['threads'] = a.threads; info = (ctypes.c_double * 8)(); q = np.ascontiguousarray(axis, np.float64); call(LIB.sheets_solve, '\n'.join(blocks).encode(), '\n'.join(link).encode(), doubles(SOLVE.values()), len(q), q.ctypes.data_as(ctypes.c_void_p), (sol + '.tmp').encode(), None, info); save(f'{work}/solve/axis.json', 'given' if len(axis) else 'outside the box' if info[4] else 'found'); save(f'{work}/solve/margin.json', None if info[5] < 0 else round(info[5], 6)); os.replace(sol + '.tmp', sol)
         say(f'{int(info[0])} atoms, handedness {int(info[1]):+d}, {100 * info[2]:.1f} % of the evidence kept, sheet spacing {info[3] * um:.0f} um, {time.time() - t0:.0f} s, peak memory {peak():.2f} GB')
     axis_from = load(f'{work}/solve/axis.json') if os.path.isfile(f'{work}/solve/axis.json') else 'found'
+    margin = load(f'{work}/solve/margin.json') if os.path.isfile(f'{work}/solve/margin.json') else None
+    if axis_from != 'outside the box' and margin is not None and margin < WEAK: say(f'NOTE: which way the scroll is wound is not settled here: one sense explains only {100 * margin:.3f} % more of the evidence than the other. Decide it once for the whole scroll and give it with --handedness')
     if axis_from == 'outside the box': say('NOTE: the core of the scroll does not seem to be in this box. The sheets are cut as usual, but which way the winding numbers run cannot be seen from here; if you know the axis, give it with --umbilicus')
-    idx = stage_export(work, a.out, blocks, box, um, a.min_area, a.threads, up, where, axis_from); used = cost.total(); A = [r['area_cm2'] for r in idx]; say(f'{len(idx)} sheets, {sum(A):.1f} cm2, largest {max(A, default=0):.1f} cm2, {sum(x >= 4 for x in A)} of 4 cm2 or more | {used["seconds"]:.0f} s, {used["processor_seconds"]:.0f} processor s in {used["starts"]} start{"s" * (used["starts"] > 1)}, peak memory {used["peak_gb"]:.2f} GB')
+    idx = stage_export(work, a.out, blocks, box, um, a.min_area, a.threads, up, where, axis_from, margin); used = cost.total(); A = [r['area_cm2'] for r in idx]; say(f'{len(idx)} sheets, {sum(A):.1f} cm2, largest {max(A, default=0):.1f} cm2, {sum(x >= 4 for x in A)} of 4 cm2 or more | {used["seconds"]:.0f} s, {used["processor_seconds"]:.0f} processor s in {used["starts"]} start{"s" * (used["starts"] > 1)}, peak memory {used["peak_gb"]:.2f} GB')
     save(f'{a.out}/cost.json', used)
     if a.clean: subprocess.run(['rm', '-rf', work], check=True)
 

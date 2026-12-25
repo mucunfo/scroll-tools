@@ -155,6 +155,13 @@ class Spiral(unittest.TestCase):
         c = self.command('bulge', 2) + ['--umbilicus', self.d + '/axis.txt']; c[2] = self.d + '/bulge.zarr'; subprocess.run(c, check=True, stdout=subprocess.DEVNULL)
         s = json.loads(pathlib.Path(self.d, 'bulge/index.json').read_text())['sheets']; self.assertEqual(len(s), 1); self.assertGreater(s[0]['area_cm2'], .95 * true)
 
+    def test_handedness_is_decided_once(self):
+        """the index says by how much one sense wins; a run takes the sense from the runs on other parts of the scroll, and the surest of them decides"""
+        j = json.loads(pathlib.Path(self.d, 'one/index.json').read_text()); self.assertGreater(j['handedness_margin'], 0); names = []
+        for k, (h, m) in enumerate(((-1, .004), (1, .001), (1, .002))): names.append(f'{self.d}/vote{k}.json'); pathlib.Path(names[-1]).write_text(json.dumps(dict(handedness=h, handedness_margin=m)))
+        for given, want in ((names, -1), (names[1:], 1)):
+            subprocess.run(self.command(f'sense{want}', 2) + ['--handedness', *given], check=True, stdout=subprocess.DEVNULL); r = json.loads(pathlib.Path(self.d, f'sense{want}/index.json').read_text()); self.assertEqual((r['handedness'], r['handedness_margin']), (want, None))
+
     def test_threads(self): self.run_cli('four', 4); self.assertEqual(digest(self.d + '/one'), digest(self.d + '/four'))
 
     def test_killed_and_resumed(self):

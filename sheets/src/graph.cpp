@@ -382,7 +382,7 @@ struct Scroll {
     void solve(const string& state) {
         const u32 L = layer.size(), R = P.runs; W.assign(n, 0); node.resize(n); off.resize(n); mark.assign((size_t)n * R, 0); u32 l = 0; auto name = [&](u32 l) { char t[16]; snprintf(t, sizeof t, ".step%03u", l); return state + t; };
         auto range = [&](u32 l) { return make_pair(S.base[layer[l].lo], S.base[layer[l + 1 >= L - 1 ? L - 1 : l].hi]); };
-        find_calm(state); W.assign(n, 0); i32 key[2]; if (get(state + ".spin", key, 8) && (u32)key[0] == n) P.spin = key[1]; if (!P.spin) P.spin = handedness(); key[0] = n; key[1] = P.spin; put(state + ".spin", key, 8);
+        find_calm(state); W.assign(n, 0); i32 key[3]; if (get(state + ".spin", key, 12) && (u32)key[0] == n) { P.spin = key[1]; lead_ = key[2]; } if (!P.spin) P.spin = handedness(); key[0] = n; key[1] = P.spin; key[2] = lead_; put(state + ".spin", key, 12);
         for (bool last = false; !last; l++) {
             u32 top = min(l + 1, L - 1); last = top == L - 1; auto r = range(l); size_t m = r.second - r.first; vector<u8> buf(m * (4 + R)); string f = name(l);
             if (get(f, buf.data(), buf.size())) { memcpy(&W[r.first], buf.data(), 4 * m); memcpy(mark.data() + (size_t)r.first * R, buf.data() + 4 * m, m * R); continue; }
@@ -393,9 +393,10 @@ struct Scroll {
     void balance(int spin, size_t lo, size_t hi) {   // how much of the evidence agrees with the answer
         const u32 from = S.base[lo], to = S.base[hi]; vector<array<double, 2>> kl(hi - lo, {0, 0}); parallel(hi - lo, P.threads, [&](size_t i) { auto e = read_links(link[lo + i]); for (auto& x : e) { if (x.a < from || x.b >= to || x.b < from || x.a >= to || dead[x.a] || dead[x.b]) continue; auto q = weigh(x, th[x.a], th[x.b], sig[x.a], spin, S.pitch, P); i32 D = W[x.b] - W[x.a]; for (int k = 0; k < 3; k++) { kl[i][0] += D >= q.d[k] ? q.lo[k] : 0; kl[i][0] += D <= q.d[k] ? q.hi[k] : 0; kl[i][1] += D < q.d[k] ? q.lo[k] : D > q.d[k] ? q.hi[k] : 0; } } }); kept = lost = 0; for (auto& x : kl) { kept += x[0]; lost += x[1]; }
     }
+    i32 lead_ = -1;   // millionths of the evidence by which one sense explains more than the other; -1: the sense was given
     int handedness() {   // which way the scroll is wound: solve up to five full layers of blocks both ways, roughly
-        auto size = [&](u32 l) { return S.base[layer[l].hi] - S.base[layer[l].lo]; }; vector<u32> pick; const u32 L = layer.size(), k = min(L, 5u); for (u32 g = 0; g < k; g++) { u32 m = g * L / k; for (u32 l = m; l < (g + 1) * L / k; l++) if (size(l) > size(m)) m = l; pick.push_back(m); } double q[2] = {0, 0};
-        for (u32 l : pick) for (int k = 0; k < 2; k++) { int s = k ? -1 : 1; window(s, l, l, l, false, 0, false); balance(s, layer[l].lo, layer[l].hi); q[k] += lost; if (getenv("SHEETS_VERBOSE")) fprintf(stderr, "layer %u, handedness %+d: %.4f of the evidence kept\n", l, s, kept / (kept + lost)); } return q[0] <= q[1] ? 1 : -1;
+        auto size = [&](u32 l) { return S.base[layer[l].hi] - S.base[layer[l].lo]; }; vector<u32> pick; const u32 L = layer.size(), k = min(L, 5u); for (u32 g = 0; g < k; g++) { u32 m = g * L / k; for (u32 l = m; l < (g + 1) * L / k; l++) if (size(l) > size(m)) m = l; pick.push_back(m); } double q[2] = {0, 0}, all = 0;
+        for (u32 l : pick) for (int k = 0; k < 2; k++) { int s = k ? -1 : 1; window(s, l, l, l, false, 0, false); balance(s, layer[l].lo, layer[l].hi); q[k] += lost; all += (kept + lost) / 2; if (getenv("SHEETS_VERBOSE")) fprintf(stderr, "layer %u, handedness %+d: %.4f of the evidence kept\n", l, s, kept / (kept + lost)); } lead_ = lrint(1e6 * fabs(q[0] - q[1]) / max(all, 1.)); return q[0] <= q[1] ? 1 : -1;
     }
     // atoms -> sheets: consistent contacts between atoms that agree with their surroundings
     void sheets(const string& out, double* info) {
@@ -437,7 +438,7 @@ extern "C" int sheets_solve(const char* blocks, const char* links, const double*
     try {
         Scroll X; X.S.open(lines(blocks)); X.link = lines(links); X.P = {(int)p[0], (float)p[1], (float)p[2], (float)p[3], (float)p[4], (int)p[5], (float)p[6], (float)p[7], (float)p[8], (float)p[9], (int)p[10], (int)p[11], (float)p[12], (int)p[13], (float)p[14], (float)p[15], (float)p[16], (float)p[17], (int)p[18]}; if (X.link.size() != X.S.file.size()) throw runtime_error("block and link lists differ");
         for (int i = 0; i < naxis; i++) { X.axis.z.push_back(ax[3 * i]); X.axis.y.push_back(ax[3 * i + 1]); X.axis.x.push_back(ax[3 * i + 2]); } X.find_layers(); X.read_atoms(naxis == 0); X.crumbs(5, 400); give_back(); X.solve(out); give_back(); X.sheets(out, info);
-        info[0] = X.n; info[1] = X.P.spin; info[2] = X.kept / max(1., X.kept + X.lost); info[3] = X.S.pitch; info[4] = X.outside;
+        info[0] = X.n; info[1] = X.P.spin; info[2] = X.kept / max(1., X.kept + X.lost); info[3] = X.S.pitch; info[4] = X.outside; info[5] = X.lead_ / 1e6;
         if (dump && *dump) { File o(dump, "wb"); u32 n = X.n, na = X.axis.z.size(); i32 sp = X.P.spin; o.write(&n, 1); o.write(&na, 1); o.write(&sp, 1); o.vec(X.axis.z); o.vec(X.axis.y); o.vec(X.axis.x); o.vec(X.S.base); o.vec(X.sig); o.vec(X.th); o.vec(X.W); o.vec(X.conf); o.vec(X.node); o.close(); } return 0;
     } catch (const exception& e) { snprintf(err, nerr, "%s", e.what()); return 1; }
 }
