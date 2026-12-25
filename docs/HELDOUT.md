@@ -9,6 +9,8 @@ On 25 December they were read once, with [`sheets/`](../sheets) and [`ink/`](../
 
 14 blocks: 640³ voxels in PHerc1667, 1024³ in the other two. Patches of 0.1 cm² or more, the ruler of [`sheets/bench/`](../sheets/bench). Each method got the same input, and all methods ran on the same processor within a block. The official tools were stopped at about 440 processor seconds.
 
+**How the places were chosen.** On 23 December we drew 14 cubes of 384³ voxels by lot. Each block of the table is one of these cubes made larger around the same centre, and moved inwards where it would leave the stretch. We decided this on 25 December before any method had run on these parts (it is in our notes of that day, not in a public commit): a flat sheet across a cube of 384 has 0.14 cm², hardly more than the 0.1 cm² a patch needs to count. The cubes ran after the blocks; their scores are under the table.
+
 | mean of 14 blocks | reference covered: mean, worst | purity: mean, worst | mixed patches | processor time |
 |---|---|---|---|---|
 | **sheets** | **81.4 %**, 62.3 % | 99.2 %, 97.3 % | 38 of 474 | 46 s |
@@ -19,8 +21,8 @@ On 25 December they were read once, with [`sheets/`](../sheets) and [`ink/`](../
 - sheets covers more than the dense track graph and than GrowPatch on 13 of the 14 blocks. **It loses 1667-f640 to both** (62 % against 69 % and 72 %).
 - Purity is a draw with the two track graphs.
 - The rivals took 5 to 65 times the processor time of sheets, but use less memory (up to 0.62 GB against 1.04 GB). With more time the dense track graph would cover more.
-- Blocks of one scroll partly overlap, so these are not 14 independent tests.
-- PHerc1667 has no published surface prediction. We ran the official m7 model ourselves, on a processor. On PHercParis4 93 % to 97 % of our surface lies within 2 voxels of the published one (Dice 0.77).
+- Some blocks overlap, so these are not 14 independent tests: 0139-a and 0139-d share 53 % of their volume, P4-a and P4-d 23 %, 1667-b and 1667-c 5 %.
+- PHerc1667 has no published surface prediction. We ran the official m7 model ourselves, on a processor. Checked in one cube of PHercParis4 (P4-a384): 93 % of our surface lies within 2 voxels of the published one, and 97 % of the published one within 2 voxels of ours (Dice 0.77).
 
 Reference covered, purity, mixed patches of judged patches, processor time:
 
@@ -41,13 +43,13 @@ Reference covered, purity, mixed patches of judged patches, processor time:
 | 0139-c1024 | 88.0 %, 99.3 %, 2/41, 61 s | 58.6 %, 97.6 %, 11/103, 592 s | 49.6 %, 98.4 %, 17/172, 472 s | 21.1 %, 96.0 %, 6/30, 534 s |
 | 0139-d1024 | 92.4 %, 99.8 %, 0/16, 55 s | 62.5 %, 99.4 %, 2/31, 449 s | 65.7 %, 99.8 %, 1/56, 443 s | 22.7 %, 98.5 %, 2/10, 458 s |
 
-**Small cubes.** In 12 cubes of 384³ voxels sheets covers 58 % and GrowPatch 50 %. If pieces from 0.02 cm² count, GrowPatch covers 91 %. In one cube sheets wrote nothing, and in another its purity was 54 %. It needs room: give it 640 voxels or more.
+**Small cubes.** In the cubes as they were drawn (12 of the 14; the other two hold no published mesh) sheets covers 58 % and GrowPatch 50 %. If pieces from 0.02 cm² count, GrowPatch covers 91 %. In one cube sheets wrote nothing, and in another its purity was 54 %. It needs room: give it 640 voxels or more.
 
 ## Ink on the same letters
 
-333 sheets (145 cm²) traced by `sheets/` were read with Argus V3, and so were the published meshes of the same papyrus. They come from eight blocks: five of the PHerc1667 blocks above, and three more that hold ink labels (two of PHercParis4, one of PHerc0139). Both are scored at the same labelled points: 22 pairs of block and segment.
+333 sheets (145 cm²) traced by `sheets/` were read with Argus V3, and so were the published meshes of the same papyrus. They come from eight blocks: five of the PHerc1667 blocks above, and three more that hold ink labels (two of PHercParis4, one of PHerc0139). Both are scored at the same labelled points: 22 pairs of block and segment. The two PHercParis4 blocks share 17 % of their volume.
 
-| AUC, weighted by labelled area | traced sheet | published mesh | labelled papyrus that got a sheet |
+| AUC, weighted by the labelled area compared | traced sheet | published mesh | labelled papyrus that got a sheet |
 |---|---|---|---|
 | **all, 22 pairs** | **0.924** | **0.956** | 79 % |
 | PHerc1667, 9 | 0.878 | 0.908 | 88 % |
@@ -77,7 +79,7 @@ Reference covered, purity, mixed patches of judged patches, processor time:
 | next winding (it has letters of its own) | 13 of 30 | 13 of 44 |
 
 - Without the next winding 36 of 148 control maps pass, and 9 of the 22 traced pages do not. **The score sorts pages. It does not detect letters.**
-- 20 of the 31 "half a winding" maps that pass look like the neighbouring sheet (correlation 0.5 or more; checked after seeing the result). That control is not empty papyrus.
+- 20 of the 31 "half a winding" maps that pass look like the next winding (correlation 0.5 or more with its map; checked after seeing the result). That control is not empty papyrus.
 - `--controls` looks at the window with most ink, and that can be a flooded stretch: on 4 of the 15 published pages the window it chose does not pass itself.
 
 ![Control maps of four pages, with their scores](heldout_controls.jpg)
@@ -86,7 +88,7 @@ Reference covered, purity, mixed patches of judged patches, processor time:
 
 ## Running it again
 
-[`sheets/bench/heldout/`](../sheets/bench/heldout) has the coordinates of the blocks, of the pairs and of the pages, every score as data, and one command for each block:
+[`sheets/bench/heldout/`](../sheets/bench/heldout) has the coordinates of the blocks, of the pairs and of the pages, the scores as data, and one command for each block. It needs Linux, `make`, `g++`, `zlib`, `requirements.txt` and a clone with the whole history:
 
 ```
 cd sheets/bench/heldout
@@ -94,4 +96,4 @@ python repeat.py 1667-f640            # sheets
 python repeat.py --ink 1667-e640      # ink on the same letters
 ```
 
-In a fresh clone, 1667-f640, 0139-d1024 and P4-d1024 gave the `sheets` scores above again to the last digit, and 1667-e640 gave the same AUC for ink. The two parts that are still closed are not in that folder.
+In a fresh clone, 1667-a640, 1667-f640, 0139-d1024 and P4-d1024 gave the `sheets` scores above again to the last digit, and 1667-e640 gave the same AUC for ink. The two parts that are still closed are not in that folder.

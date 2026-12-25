@@ -34,7 +34,7 @@ Frozen on 2026-12-23, before any method was run on a measured block. Changes aft
 - **Tuning blocks** (`role: tune`): 0139-t1 and P4-t1 (the blocks our prototype was built on; P4-t1 holds the axis of the scroll, which the measured blocks may not) and one more in PHerc0814 and in PHerc0500P2. Parameters, ours and the rivals', may be set only here. PHerc0343P, PHercMANBp and PHerc1447 have no tuning block: they show what happens on a scroll nobody tuned for.
 - A candidate needs 3 cm² of published mesh. It is accepted with 2 cm² or more of trusted reference (section 4), 4 or more layers of 0.1 cm² or more, and at least 40 % of its published area trusted. In the scrolls with a published axis, the axis stays 150 voxels away from the block.
 - Blocks do not overlap each other. They also avoid every place our prototype or its author had looked at (`SEEN` in `draw_blocks.py`).
-- Held out from all our work, and therefore absent here: PHerc1667 and PHerc0332 whole; PHerc0139 z 5229 to 6341 (9.362 µm); PHercParis4 z 11000 to 12500 (9.6 µm). `common.py` refuses to read them.
+- Held out while the program was developed, and therefore not among these blocks: PHerc1667 and PHerc0332 whole; PHerc0139 z 5229 to 6341 (9.362 µm); PHercParis4 z 11000 to 12500 (9.6 µm). `common.py` refuses to read them. All but PHerc0332, which is still closed, were opened once on 25 December 2026, for the check in [docs/HELDOUT.md](../../docs/HELDOUT.md); [`heldout/`](heldout) repeats it.
 
 ## 3. Reference and layer ids
 

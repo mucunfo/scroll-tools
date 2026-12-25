@@ -19,4 +19,4 @@ Run from the folder `ink/`. Everything is read from public addresses and kept un
 
 **How agreement is measured.** Every labelled point is put in 3-D through the published mesh and takes the value of the page pixel at the same place (2.5 voxels at most), so it does not matter how the page was flattened. Only points that the label marks as supervised count. The area under the ROC curve and the average precision are exact for the 8 bit map.
 
-**What was held out.** Some z ranges of PHerc0139 and PHercParis4 are kept unread for a final test (`hold_out` in the lists). The tool blanks them as it reads, and labelled points there are dropped.
+**What was held out.** Some z ranges of PHerc0139 and PHercParis4 were kept unread for a final test (`hold_out` in the lists), which was done once, on 25 December 2026: [HELDOUT.md](../../docs/HELDOUT.md). In everything on this page the tool blanks them as it reads, and labelled points there are dropped.

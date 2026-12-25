@@ -1,5 +1,5 @@
 {
- "note": "corner o = z, y, x and side n in voxels of the m7 surface prediction, as in ../blocks.json. role block: the 14 blocks of the table; cube: the small cubes (0139-b384 and 0139-d384 have no published mesh in them and no score); ink: blocks added for the ink part, those with most ink label",
+ "note": "corner o = z, y, x and side n in voxels of the m7 surface prediction, as in ../blocks.json. role cube: the 14 cubes drawn by lot (0139-b384 and 0139-d384 have no published mesh in them and no score); block: the 14 blocks of the table, each a cube made larger around the same centre and moved inwards where it would leave the stretch; ink: blocks added for the ink part, those with most ink label",
  "blocks": [
   {
    "id": "1667-a384",
