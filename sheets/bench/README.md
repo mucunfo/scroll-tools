@@ -172,7 +172,7 @@ neither the held-out slices nor the other two slabs; only two such slabs were le
 ![Where the meshes err](img/strip_mesh.jpg)
 ![Where the sheets err](img/strip_sheet.jpg)
 
-*Two places where the published meshes contradict the tomography and two where our sheet does. Left: the tomography alone. Middle: published meshes with their wrap numbers. Right: the sheet in red, the others in blue.*
+*Two places where the published meshes contradict the tomography and two where our sheet does. Left: the tomography alone. Middle: published meshes with their wrap numbers. Right: the sheet in red, the others in blue. Ours are the third and the fourth largest errors of the slab 1728 to 2880; at the two largest, two published windings run so close together that the place does not show who errs.*
 
 ```bash
 URL=https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com
@@ -291,7 +291,7 @@ The same changes are listed in section 8 of [PROTOCOL.md](PROTOCOL.md). The two 
 
 ## Pictures
 
-The pictures show the program as of 24 December. The first picture of the main README, the same 5 mm of papyrus on every mesh (`WORK/out/BLOCK` holds the patches of each method):
+The sheets in the pictures are from the present program. The panels of the reference and of the official tools were not drawn again: they are cut from the earlier pictures of the same places. The first picture of the main README, the same 5 mm of papyrus on every mesh (`WORK/out/BLOCK` holds the patches of each method):
 
 ```bash
 python same_place.py same_place.jpg 0139-1 0814-1 --sets "sheets=sheets" "official track graph=tracks_dense" "official GrowPatch=growpatch"

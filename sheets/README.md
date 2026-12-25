@@ -6,7 +6,7 @@ No GPU, no annotation, no seed points.
 
 ![The same place on the published mesh, on sheets, on the official track graph and on the official GrowPatch: fibres and cut, two scrolls](img/same_place.jpg)
 
-*From the program of 24 December. The same 5 mm of papyrus in two scrolls, on two blocks drawn by lot. Above: the fibres on the surface that each program made. Black: no patch of 0.1 cm² or more there. Below: a cut through the scroll; white is the sheet shown above, every other patch has its own colour.
+*The same 5 mm of papyrus in two scrolls, on two blocks drawn by lot. Above: the fibres on the surface that each program made. Black: no patch of 0.1 cm² or more there. Below: a cut through the scroll; white is the sheet shown above, every other patch has its own colour.
 The place was picked from the published mesh alone, where it is most complete. The published sheets of PHerc0814 were grown automatically. Commands: [bench/](bench/README.md#pictures).*
 
 **Ready to open:** 444 sheets of 1 cm² or more, 943 cm², of PHerc0139, PHercMAN5, PHerc0343P, PHerc0813 and PHerc0826 are in [`ready/`](ready) (CC BY-NC 4.0). They are meshes to read: `../ink` and the official renderer take them as they are. They are not made as input for a spiral fit, and we did not try that.
